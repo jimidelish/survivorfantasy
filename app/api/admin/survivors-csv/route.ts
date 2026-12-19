@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import Papa from "papaparse";
 import supabaseAdmin from "@/lib/supabaseAdmin";
+import { requireAdmin } from "@/lib/adminSession";
 import { parseSurvivorsFilename } from "@/lib/csvFilenames";
 
 interface CsvRow {
@@ -16,6 +17,9 @@ interface CsvRow {
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const denied = requireAdmin(req);
+  if (denied) return denied;
+
   const body = await req.json();
   const filename = (body.filename as string) || "";
   const csv = (body.csv as string) || "";

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
+import { requireAdmin } from "@/lib/adminSession";
 import { getCurrentSeason } from "@/lib/currentSeason";
 
 // Scoped to the current season (highest season number) by default. Pass
@@ -24,6 +25,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const denied = requireAdmin(req);
+  if (denied) return denied;
+
   const body = await req.json();
   const seasonId = body.season_id as string | undefined;
   const season = seasonId ? { id: seasonId } : await getCurrentSeason();

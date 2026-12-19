@@ -28,9 +28,14 @@ deployed on Vercel's free tier, connected to a GitHub repo for auto-deploy on pu
   passwords) **except selecting an admin account**, which requires a single
   shared passphrase (`ADMIN_ACCESS_PASSWORD` env var, checked server-side by
   `POST /api/admin/verify-password`, prompted inline on the login page
-  before `localStorage` is set to that identity). It's a deterrent, not
-  real per-user auth — one password unlocks every admin account, and if the
-  env var isn't set, nobody can sign in as an admin at all.
+  before `localStorage` is set to that identity). One password unlocks every
+  admin account, and if the env var isn't set, nobody can sign in as an
+  admin at all. A correct password also sets a signed httpOnly cookie
+  (`lib/adminSession.ts`). **Every route handler that changes game data must
+  start with `requireAdmin(req)`**; the only open writes are players' own
+  (`picks`, `winner-pick`, `rule-votes`, `users`) and sign-in itself. Those
+  still trust the `user_id` they're sent, until real sign-in exists.
+  `user.is_admin` in `localStorage` only decides what the UI shows.
 - **Multiplier budget** (`lib/multiplierBudget.ts`): every user gets a base of
   7 points to split across survivors each episode, +1 bonus for every full
   100 points they trailed the season point leader as of the *previous*
@@ -70,9 +75,8 @@ deployed on Vercel's free tier, connected to a GitHub repo for auto-deploy on pu
   individual `events` rows, so each one still undoes independently.
   Episode Events is readable by every signed-in user, but logging/undo/
   Clear all events are gated to `user.is_admin` client-side (same pattern
-  as Update Survivors, Assign Tribes, Scoring Guide's edit controls) — no
-  server-side check on the API routes themselves, consistent with the rest
-  of the app's admin gating.
+  as Update Survivors, Assign Tribes, Scoring Guide's edit controls), and
+  the API routes themselves require an admin session.
 - **Trigger events** (`lib/eventTriggers.ts`) are a fixed set of 21
   (category, name) pairs that, beyond just logging, also automatically
   change the survivor's row (add/mark-used an advantage, set `eliminated`

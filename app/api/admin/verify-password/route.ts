@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
+import { startAdminSession } from "@/lib/adminSession";
 
 // Gate for selecting an admin account on the login page — a single shared
-// passphrase (ADMIN_ACCESS_PASSWORD), not per-account credentials. This is
-// a deterrent against casually clicking into an admin account in a
-// trusted-friend-group app, not a real multi-user auth system: there's
-// still no session/token, just this one check before localStorage gets
-// set to that admin's identity (see app/login/page.tsx).
+// passphrase (ADMIN_ACCESS_PASSWORD), not per-account credentials. A correct
+// one also starts the admin session that every admin route checks — see
+// lib/adminSession.ts.
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
@@ -24,5 +23,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "Incorrect password." }, { status: 401 });
   }
 
-  return NextResponse.json({ ok: true });
+  const res = NextResponse.json({ ok: true });
+  startAdminSession(res);
+  return res;
 }

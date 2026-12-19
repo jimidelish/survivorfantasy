@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
+import { requireAdmin } from "@/lib/adminSession";
 
 // Adds one event type within an existing category, from the Scoring
 // Guide's per-category Edit mode. Upserts on (category, name) — see
@@ -10,6 +11,9 @@ import supabaseAdmin from "@/lib/supabaseAdmin";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const denied = requireAdmin(req);
+  if (denied) return denied;
+
   const body = await req.json();
   const category = (body.category as string)?.trim();
   const name = (body.name as string)?.trim();

@@ -342,8 +342,11 @@ Events' event list).
   you need more. The one exception: selecting an **admin** account on the
   login page requires a single shared passphrase
   (`ADMIN_ACCESS_PASSWORD`, checked server-side by
-  `/api/admin/verify-password`) — a deterrent against casually clicking
-  into admin, not real per-user credentials. If that env var isn't set, no
+  `/api/admin/verify-password`), shared by all admins rather than per-user
+  credentials. It starts a 90-day signed cookie session that the server
+  checks before any admin change (`lib/adminSession.ts`), so admin routes
+  can't be called directly without it; changing the password signs every
+  admin out. If that env var isn't set, no
   one can sign in as an admin at all.
 - **Advantages** are modeled as their own table
   (`survivor_advantages`) rather than a single field on `survivors`,

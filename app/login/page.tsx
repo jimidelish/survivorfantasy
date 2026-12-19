@@ -15,7 +15,11 @@ export default function LoginPage() {
   const [verifying, setVerifying] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
+  // Sent here by NavBar because the admin session is missing or expired.
+  const [adminExpired, setAdminExpired] = useState(false);
+
   useEffect(() => {
+    setAdminExpired(new URLSearchParams(window.location.search).has("admin_expired"));
     fetch("/api/users")
       .then((r) => r.json())
       .then((data) => setUsers(data))
@@ -38,6 +42,8 @@ export default function LoginPage() {
       setAdminPassword("");
       setPasswordError(null);
     } else {
+      // Don't leave a previous admin's session behind on this device.
+      fetch("/api/admin/session", { method: "DELETE" }).catch(() => {});
       selectUser(user);
     }
   }
@@ -86,6 +92,12 @@ export default function LoginPage() {
         This league uses simple name-based sign-in for a trusted group of friends —
         no password required. Pick your name, or add it if this is your first visit.
       </p>
+
+      {adminExpired && (
+        <p className="mt-4 text-sm text-gold">
+          Admins need to sign in again. Pick your name and enter the admin password.
+        </p>
+      )}
 
       <div className="mt-8 rope-divider" />
 

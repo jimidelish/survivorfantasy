@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
+import { requireAdmin } from "@/lib/adminSession";
 
 export const dynamic = "force-dynamic";
 
 // Mark an advantage active/used. Kept as a row (not deleted) so history
 // survives, matching how the rest of the schema treats advantages.
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
+  const denied = requireAdmin(req);
+  if (denied) return denied;
+
   const body = await req.json();
   if (body.status !== "active" && body.status !== "used") {
     return NextResponse.json({ error: "status must be 'active' or 'used'." }, { status: 400 });
@@ -27,7 +31,10 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
 // Removes an advantage entirely — for correcting a mistaken add, not for
 // "using" one (use PATCH status: 'used' for that).
-export async function DELETE(_req: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
+  const denied = requireAdmin(req);
+  if (denied) return denied;
+
   const { error } = await supabaseAdmin.from("survivor_advantages").delete().eq("id", params.id);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ ok: true });

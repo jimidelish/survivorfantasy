@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
+import { requireAdmin } from "@/lib/adminSession";
 
 // Partial update for a single survivor from Admin > Update Survivors and
 // Admin > Assign Tribes. eliminated / has_vote / current_tribe_id are
@@ -12,6 +13,9 @@ import supabaseAdmin from "@/lib/supabaseAdmin";
 export const dynamic = "force-dynamic";
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
+  const denied = requireAdmin(req);
+  if (denied) return denied;
+
   const body = await req.json();
 
   const update: Record<string, unknown> = {};

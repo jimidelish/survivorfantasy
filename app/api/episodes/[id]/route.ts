@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
+import { requireAdmin } from "@/lib/adminSession";
 import { reverseTriggerEffect } from "@/lib/triggerEngine";
 
 export const dynamic = "force-dynamic";
@@ -8,6 +9,9 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: { id: string } }
 ) {
+  const denied = requireAdmin(req);
+  if (denied) return denied;
+
   const body = await req.json();
 
   // Setting is_current=true means "make this THE active episode for its
@@ -48,7 +52,10 @@ export async function PATCH(
 // any trigger_effect on those events is reversed first, same as "Clear all
 // events," so deleting an episode can't silently leave a survivor
 // eliminated/advantaged/vote-locked with no event left to explain why.
-export async function DELETE(_req: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
+  const denied = requireAdmin(req);
+  if (denied) return denied;
+
   const { data: events } = await supabaseAdmin
     .from("events")
     .select("survivor_id, trigger_effect")

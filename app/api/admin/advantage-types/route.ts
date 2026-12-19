@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
+import { requireAdmin } from "@/lib/adminSession";
 import { ADVANTAGE_TYPES } from "@/lib/types";
 
 // Creates a brand-new advantage type from the Scoring Guide's "Add
@@ -18,6 +19,9 @@ import { ADVANTAGE_TYPES } from "@/lib/types";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const denied = requireAdmin(req);
+  if (denied) return denied;
+
   const body = await req.json();
   const name = (body.name as string)?.trim();
   const color = (body.color as string)?.trim();

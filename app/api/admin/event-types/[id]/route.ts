@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
+import { requireAdmin } from "@/lib/adminSession";
 import { getTriggerAction } from "@/lib/eventTriggers";
 
 // Inline point-value and/or name edit from the Scoring Guide page — a
@@ -8,6 +9,9 @@ import { getTriggerAction } from "@/lib/eventTriggers";
 export const dynamic = "force-dynamic";
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
+  const denied = requireAdmin(req);
+  if (denied) return denied;
+
   const body = await req.json();
   const updates: { point_value?: number; name?: string } = {};
 
@@ -66,7 +70,10 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 // looks those up by exact (category, name) — removing one would silently
 // break elimination/advantage logging for anyone who later picks that name
 // again expecting normal scoring only.
-export async function DELETE(_req: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
+  const denied = requireAdmin(req);
+  if (denied) return denied;
+
   const { data: existing, error: fetchError } = await supabaseAdmin
     .from("event_types")
     .select("id, category, name")

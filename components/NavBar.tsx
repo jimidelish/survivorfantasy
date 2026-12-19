@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AppUser, Season, LOCAL_STORAGE_KEY } from "@/lib/types";
 
@@ -21,6 +21,7 @@ function NavLink({ href, label }: { href: string; label: string }) {
 }
 
 export default function NavBar() {
+  const router = useRouter();
   const [user, setUser] = useState<AppUser | null>(null);
   const [season, setSeason] = useState<Season | null>(null);
 
@@ -49,6 +50,22 @@ export default function NavBar() {
     window.addEventListener("survivor-fantasy-user-changed", syncUser);
     return () => window.removeEventListener("survivor-fantasy-user-changed", syncUser);
   }, []);
+
+  // Admin controls only work with a server-side admin session (see
+  // lib/adminSession.ts), so an admin without one has to sign in again.
+  const isAdmin = !!user?.is_admin;
+  useEffect(() => {
+    if (!isAdmin) return;
+    fetch("/api/admin/session")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((session: { admin: boolean } | null) => {
+        if (!session || session.admin) return;
+        localStorage.removeItem(LOCAL_STORAGE_KEY);
+        setUser(null);
+        router.push("/login?admin_expired=1");
+      })
+      .catch(() => {});
+  }, [isAdmin, router]);
 
   return (
     <header className="border-b border-surface2 bg-surface/60">
