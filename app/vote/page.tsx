@@ -247,8 +247,9 @@ export default function VotePage() {
           {VOTE_SECTIONS.length + 1}. Balance changes
         </h2>
         <p className="mt-1 max-w-2xl text-sm text-muted">
-          Common events would be worth less and rare ones more. Enter your own number, or agree with
-          all the suggestions. The middle vote wins.
+          Common events would be worth less and rare ones more. For each event, press the current
+          or suggested number to use it, or type your own. You can also agree with all the
+          suggestions at once. The middle vote wins.
         </p>
         <button
           type="button"
@@ -425,25 +426,45 @@ function CommentBox({
 // On phones the event name takes its own line above the numbers — sharing
 // one leaves it too narrow to read.
 const EDIT_ROW =
-  "grid grid-cols-4 items-center gap-x-2 gap-y-1 border-b border-surface2 py-1.5 text-sm sm:grid-cols-[minmax(0,1fr)_4rem_2.25rem_4rem_4rem]";
+  "grid grid-cols-4 items-center gap-x-2 gap-y-1 border-b border-surface2 py-1.5 text-sm sm:grid-cols-[minmax(0,1fr)_4rem_4rem_4rem_4rem]";
 
-// The suggested value, with an arrow when it's higher or lower than now.
-function Suggestion({ event }: { event: VoteEvent }) {
-  const value = getSuggestion(event);
+// The current or suggested value as a button that fills in the voter's
+// number. Pressing it again clears their vote. The suggested one gets an
+// arrow when it's higher or lower than now.
+function ValueButton({
+  event,
+  kind,
+  entry,
+  onChange,
+}: {
+  event: VoteEvent;
+  kind: "current" | "suggested";
+  entry: Entries[string] | undefined;
+  onChange: (id: string, text: string) => void;
+}) {
+  const value = kind === "current" ? event.point_value : getSuggestion(event);
   const diff = value - event.point_value;
+  const selected = entry?.text.trim() === String(value);
+  const direction = diff > 0 ? ", higher than now" : diff < 0 ? ", lower than now" : "";
   return (
-    <span className="text-center text-gold">
+    <button
+      type="button"
+      aria-pressed={selected}
+      aria-label={`Use ${kind} value for ${event.name}: ${value}${direction}`}
+      onClick={() => onChange(event.id, selected ? "" : String(value))}
+      className={`w-full rounded-md border px-1 py-1 text-center text-sm ${
+        selected
+          ? "border-gold bg-gold/10 text-gold"
+          : "border-muted/40 text-parchment hover:border-gold/60"
+      }`}
+    >
       {value}
       {diff !== 0 && (
-        <span
-          role="img"
-          aria-label={diff > 0 ? "higher than now" : "lower than now"}
-          className={`ml-1 text-[10px] ${diff > 0 ? "text-green-400" : "text-red-400"}`}
-        >
+        <span aria-hidden className={`ml-1 text-[10px] ${diff > 0 ? "text-green-400" : "text-red-400"}`}>
           {diff > 0 ? "▲" : "▼"}
         </span>
       )}
-    </span>
+    </button>
   );
 }
 
@@ -482,8 +503,8 @@ function BalanceEditor({
       <div className={`${EDIT_ROW} mt-2 !text-[11px] text-muted`}>
         <span className="hidden sm:block">Event</span>
         <span className="text-center">Used last season</span>
-        <span className="text-center">Now</span>
-        <span className="text-center">Suggested</span>
+        <span className="text-center">Use current</span>
+        <span className="text-center">Use suggested</span>
         <span className="text-center">Yours</span>
       </div>
       {categories.map(([category, events]) => (
@@ -496,8 +517,8 @@ function BalanceEditor({
               <div key={ev.id} className={EDIT_ROW}>
                 <span className="col-span-4 break-words sm:col-span-1">{ev.name}</span>
                 <span className="text-center text-muted">{ev.used}</span>
-                <span className="text-center">{ev.point_value}</span>
-                <Suggestion event={ev} />
+                <ValueButton event={ev} kind="current" entry={entry} onChange={onChange} />
+                <ValueButton event={ev} kind="suggested" entry={entry} onChange={onChange} />
                 <input
                   type="text"
                   aria-label={`Your number for ${ev.name}`}
