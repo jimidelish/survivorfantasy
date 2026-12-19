@@ -187,30 +187,6 @@ export const VOTE_SECTIONS: VoteSection[] = [
   },
 ];
 
-// Voting on the sections above closed on 2026-12-19; only balance changes are
-// still open. The questions stay because saved ballots refer to them.
-export const DECISIONS: { title: string; decision: string }[] = [
-  {
-    title: "Winner pick",
-    decision:
-      "Pick who you think will win each week. A correct pick is worth 2 points for every survivor left at the time, added up at the end. Everyone's picks are visible each week.",
-  },
-  {
-    title: "Budget",
-    decision: "7 multiplier points, then 5 from 7 survivors left, then 4 in the finale.",
-  },
-  {
-    title: "Catch-up",
-    decision:
-      "+1 per 100 points behind the leader, capped at +2 from 7 survivors left and +1 in the finale.",
-  },
-  {
-    title: "Late picks",
-    decision:
-      "Picks lock when the first event is logged. Miss that and you get last week's picks, with random ones for anyone voted out. Two late passes a season let you choose your own instead.",
-  },
-];
-
 export const BALANCE_SECTION_ID = "balance";
 const SECTION_IDS = [...VOTE_SECTIONS.map((s) => s.id), BALANCE_SECTION_ID];
 const QUESTIONS = VOTE_SECTIONS.flatMap((s) => s.questions);
@@ -395,4 +371,20 @@ export function tallyEvent(eventId: string, ballots: CastBallot[]) {
     averageAll: average(votes.map((v) => v.value)),
     averageTyped: average(typed.map((v) => v.value)),
   };
+}
+
+// Most ticks first, favorites breaking ties.
+export function tallyQuestion(question: VoteQuestion, ballots: CastBallot[]) {
+  return question.options
+    .map((option) => {
+      const voters = ballots
+        .filter((b) => b.ballot.choices[question.id]?.picks.includes(option.id))
+        .map((b) => ({
+          user_name: b.user_name,
+          favorite: b.ballot.choices[question.id].favorite === option.id,
+          follow_ups: b.ballot.follow_ups,
+        }));
+      return { option, voters, favorites: voters.filter((v) => v.favorite).length };
+    })
+    .sort((a, b) => b.voters.length - a.voters.length || b.favorites - a.favorites);
 }

@@ -54,7 +54,7 @@ deployed on Vercel's free tier, connected to a GitHub repo for auto-deploy on pu
   `user.is_admin` in it) only decides what the UI shows; `NavBar` syncs it
   with `GET /api/session` when the app opens.
 - **Season rules** (`lib/seasonRules.ts`): Season 52 on uses the rules the
-  group settled on in December 2026; **Season 51 keeps its old rules and its
+  owner chose in December 2026, pending the group's vote; **Season 51 keeps its old rules and its
   scores must never change**. Budget is 7 to split across survivors, 5 once 7
   survivors are left, 4 in the finale (`episodes.is_finale`, set in Season
   Control before picks open). Catch-up is +1 per full 100 points behind the
@@ -268,11 +268,12 @@ deployed on Vercel's free tier, connected to a GitHub repo for auto-deploy on pu
   history. `idx_one_host_per_season` is a partial unique index backstopping
   "at most one per season."
 
-- **Rules vote** (`/vote`, `rule_votes` table, `app/api/rule-votes`): only
-  balance changes are still open. The other questions were settled on
-  2026-12-19 and show as "Decided" (`DECISIONS` in `lib/ruleVote.ts`); their
-  option ids stay in the file because saved ballots use them. One changeable
-  ballot per user, no closing date, not tied to a season. Nothing is applied
+- **Rules vote** (`/vote`, `rule_votes` table, `app/api/rule-votes`): every
+  question is open, questions in `lib/ruleVote.ts`. The Season 52 rules in
+  `lib/seasonRules.ts` follow the owner's own ballot and are provisional: the
+  vote decides whether they stay, so the page must not call anything decided.
+  One changeable ballot per user, no closing date, not tied to a season.
+  Nothing is applied
   automatically. `results` (everyone's ballots, with names) is withheld by the
   API until that user has voted. Balance results are the median; votes from
   "Agree with all" count the same as typed ones but carry `group: true`, and

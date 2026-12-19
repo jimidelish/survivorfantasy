@@ -1,6 +1,6 @@
 import { BASE_MULTIPLIER_BUDGET, MAX_MULTIPLIER_PER_SURVIVOR } from "./types";
 
-// The rules the group settled on in December 2026. Season 51 was played under
+// The rules chosen in December 2026, pending the group's vote (/vote). Season 51 was played under
 // the old ones (budget always 7, uncapped catch-up, one winner pick for the
 // whole season, no automatic picks) and keeps them, so its scores never move.
 export const NEW_RULES_FROM_SEASON = 52;
