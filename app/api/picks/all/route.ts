@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
+import { requireGame } from "@/lib/games";
 import { requireUser } from "@/lib/session";
 
 // GET /api/picks/all?episode_id=X -> every user's picks for that episode,
@@ -17,7 +18,17 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "episode_id query param is required." }, { status: 400 });
   }
 
-  if (!user.is_admin && !user.is_handicap) {
+  // Admins can look at any game; everyone else sees the one they're in.
+  let gameId = user.is_admin ? req.nextUrl.searchParams.get("game_id") : null;
+  let seesEarly = user.is_admin;
+  if (!gameId) {
+    const { game, denied: noGame } = await requireGame(req);
+    if (noGame) return noGame;
+    gameId = game.id;
+    seesEarly ||= game.is_handicap;
+  }
+
+  if (!seesEarly) {
     const { data: episode } = await supabaseAdmin
       .from("episodes")
       .select("locked")
@@ -33,6 +44,7 @@ export async function GET(req: NextRequest) {
     .select(
       "user_id, multiplier, users(id, name), survivors(id, name, photo_url)"
     )
+    .eq("game_id", gameId)
     .eq("episode_id", episodeId);
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });

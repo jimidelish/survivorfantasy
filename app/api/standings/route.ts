@@ -1,17 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
-import { getCurrentSeason } from "@/lib/currentSeason";
+import { getGamePlayers, requireGame } from "@/lib/games";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const season = await getCurrentSeason();
-  if (!season) return NextResponse.json([]);
-
-  const { data: users, error: usersError } = await supabaseAdmin
-    .from("users")
-    .select("id, name");
-  if (usersError) return NextResponse.json({ error: usersError.message }, { status: 500 });
+  const { game, season, denied } = await requireGame(req);
+  if (denied) return denied;
 
   const maxEpisodeNumberParam = req.nextUrl.searchParams.get("max_episode_number");
   const maxEpisodeNumber = maxEpisodeNumberParam !== null ? Number(maxEpisodeNumberParam) : null;
@@ -34,6 +29,7 @@ export async function GET(req: NextRequest) {
       const { data: points, error: pointsError } = await supabaseAdmin
         .from("user_episode_points_with_winner_pick")
         .select("user_id, points")
+        .eq("game_id", game.id)
         .in("episode_id", episodeIds);
       if (pointsError) return NextResponse.json({ error: pointsError.message }, { status: 500 });
       for (const row of points || []) {
@@ -47,15 +43,16 @@ export async function GET(req: NextRequest) {
     const { data: points, error: pointsError } = await supabaseAdmin
       .from("user_season_points_with_winner_pick")
       .select("user_id, points")
-      .eq("season_id", season.id);
+      .eq("game_id", game.id);
     if (pointsError) return NextResponse.json({ error: pointsError.message }, { status: 500 });
     for (const row of points || []) totals.set(row.user_id, row.points || 0);
   }
 
-  const leaderboard = (users || [])
+  const leaderboard = (await getGamePlayers(game.id))
     .map((u) => ({
       user_id: u.id,
       name: u.name,
+      left: u.left,
       total_points: totals.get(u.id) || 0,
     }))
     .sort((a, b) => b.total_points - a.total_points);

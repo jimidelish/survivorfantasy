@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
-import { requireUser } from "@/lib/session";
-import { getCurrentSeason } from "@/lib/currentSeason";
+import { requireGame } from "@/lib/games";
 
 // A user's winner pick for the current season — one survivor, worth +1x
 // their points every episode (see user_episode_points in schema.sql).
@@ -9,17 +8,14 @@ import { getCurrentSeason } from "@/lib/currentSeason";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const { user, denied } = await requireUser(req);
+  const { user, game, season, denied } = await requireGame(req);
   if (denied) return denied;
-
-  const season = await getCurrentSeason();
-  if (!season) return NextResponse.json({ survivor_id: null, locked: false });
 
   const { data: pick } = await supabaseAdmin
     .from("winner_picks")
     .select("survivor_id")
     .eq("user_id", user.id)
-    .eq("season_id", season.id)
+    .eq("game_id", game.id)
     .maybeSingle();
 
   return NextResponse.json({
@@ -29,16 +25,13 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const { user, denied } = await requireUser(req);
+  const { user, game, season, denied } = await requireGame(req);
   if (denied) return denied;
 
   const { survivor_id: survivorId } = await req.json();
   if (!survivorId) {
     return NextResponse.json({ error: "survivor_id is required." }, { status: 400 });
   }
-
-  const season = await getCurrentSeason();
-  if (!season) return NextResponse.json({ error: "No current season." }, { status: 400 });
 
   // Enforced server-side, not just hidden client-side when locked — same
   // treatment as episodes.locked on POST /api/picks.
@@ -68,8 +61,14 @@ export async function POST(req: NextRequest) {
   const { data, error } = await supabaseAdmin
     .from("winner_picks")
     .upsert(
-      { user_id: user.id, season_id: season.id, survivor_id: survivorId, updated_at: new Date().toISOString() },
-      { onConflict: "user_id,season_id" }
+      {
+        game_id: game.id,
+        user_id: user.id,
+        season_id: season.id,
+        survivor_id: survivorId,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "game_id,user_id" }
     )
     .select("survivor_id")
     .single();

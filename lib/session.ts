@@ -19,7 +19,6 @@ export interface SessionUser {
   id: string;
   name: string;
   is_admin: boolean;
-  is_handicap: boolean;
 }
 
 // The admin password is part of the key for password sessions, so changing
@@ -48,7 +47,7 @@ export async function getSessionUser(req: NextRequest): Promise<SessionUser | nu
 
   const { data: user, error } = await supabaseAdmin
     .from("users")
-    .select("id, name, is_admin, is_handicap, auth_user_id")
+    .select("id, name, is_admin, auth_user_id")
     .eq("id", userId)
     .maybeSingle();
   if (error) throw new Error(`Couldn't check who is signed in: ${error.message}`);

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
 import { AUTH_COOKIE, PendingSignIn, finishGoogleSignIn, hashToken } from "@/lib/googleAuth";
+import { findJoinableGame, joinGame, rememberGame } from "@/lib/games";
 import { startSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +36,25 @@ export async function GET(req: NextRequest) {
 
   if (existing) {
     if (pending.link) return back("error=already_connected");
+    if (pending.join) {
+      const res = NextResponse.redirect(
+        new URL(`/join/${encodeURIComponent(pending.join)}`, req.nextUrl.origin)
+      );
+      startSession(res, existing.id, "google");
+      return res;
+    }
     return back("signed_in=1", existing.id);
+  }
+
+  // A new player, straight into the game they were invited to.
+  if (pending.join) {
+    const game = await findJoinableGame(pending.join);
+    if (!game?.open) return back("error=join_closed");
+    const userId = await createPlayer(google.authUserId, google.firstName);
+    if (!userId || (await joinGame(game.id, userId))) return back("error=google");
+    const res = back("signed_in=1", userId);
+    rememberGame(res, game.id);
+    return res;
   }
   if (!pending.link) return back("error=unknown");
 
@@ -58,4 +77,19 @@ export async function GET(req: NextRequest) {
   if (!connected) return back("error=bad_link");
   await supabaseAdmin.from("player_links").delete().eq("token_hash", hash);
   return back("signed_in=1", connected.id);
+}
+
+// Names are unique, so a second Alex becomes "Alex 2". They can change it.
+async function createPlayer(authUserId: string, firstName: string): Promise<string | null> {
+  const base = firstName.slice(0, 25);
+  for (let n = 1; n <= 20; n++) {
+    const { data, error } = await supabaseAdmin
+      .from("users")
+      .insert({ name: n === 1 ? base : `${base} ${n}`, auth_user_id: authUserId })
+      .select("id")
+      .single();
+    if (data) return data.id;
+    if (error.code !== "23505") return null;
+  }
+  return null;
 }

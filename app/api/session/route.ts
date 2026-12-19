@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
-import { endSession, getSessionUser, safeEqual, startSession } from "@/lib/session";
+import { endSession, getSessionUser, requireUser, safeEqual, startSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +15,7 @@ export async function POST(req: NextRequest) {
   const { user_id, password } = await req.json();
   const { data: user } = await supabaseAdmin
     .from("users")
-    .select("id, name, is_admin, is_handicap, auth_user_id")
+    .select("id, name, is_admin, auth_user_id")
     .eq("id", String(user_id))
     .maybeSingle();
   if (!user) return NextResponse.json({ error: "Player not found." }, { status: 404 });
@@ -35,6 +35,24 @@ export async function POST(req: NextRequest) {
   const res = NextResponse.json({ user: sessionUser });
   startSession(res, user.id, user.is_admin ? "password" : "name");
   return res;
+}
+
+// Changes the signed-in player's name. Body: { name }
+export async function PATCH(req: NextRequest) {
+  const { user, denied } = await requireUser(req);
+  if (denied) return denied;
+
+  const name = String((await req.json()).name ?? "").trim();
+  if (!name || name.length > 30) {
+    return NextResponse.json({ error: "Names can be 1 to 30 characters." }, { status: 400 });
+  }
+  const { error } = await supabaseAdmin.from("users").update({ name }).eq("id", user.id);
+  if (error) {
+    return error.code === "23505"
+      ? NextResponse.json({ error: "Someone already has that name." }, { status: 409 })
+      : NextResponse.json({ error: error.message }, { status: 500 });
+  }
+  return NextResponse.json({ user: { ...user, name } });
 }
 
 export async function DELETE() {

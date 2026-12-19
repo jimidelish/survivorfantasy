@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
-import { requireUser } from "@/lib/session";
+import { requireGame } from "@/lib/games";
 import { MAX_MULTIPLIER_PER_SURVIVOR } from "@/lib/types";
 import { computeMultiplierBudget } from "@/lib/multiplierBudget";
 import { getWatchProgress } from "@/lib/watchProgress";
@@ -8,7 +8,7 @@ import { getWatchProgress } from "@/lib/watchProgress";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const { user, denied } = await requireUser(req);
+  const { user, game, denied } = await requireGame(req);
   if (denied) return denied;
 
   const episodeId = req.nextUrl.searchParams.get("episode_id");
@@ -19,6 +19,7 @@ export async function GET(req: NextRequest) {
   const { data, error } = await supabaseAdmin
     .from("picks")
     .select("id, user_id, episode_id, survivor_id, multiplier")
+    .eq("game_id", game.id)
     .eq("user_id", user.id)
     .eq("episode_id", episodeId);
 
@@ -27,7 +28,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const { user, denied } = await requireUser(req);
+  const { user, game, denied } = await requireGame(req);
   if (denied) return denied;
 
   const body = await req.json();
@@ -88,7 +89,7 @@ export async function POST(req: NextRequest) {
 
   // The budget depends on standings as of the previous episode, so it's
   // computed dynamically rather than stored anywhere.
-  const { budget } = await computeMultiplierBudget(user_id, episode_id);
+  const { budget } = await computeMultiplierBudget(game.id, user_id, episode_id);
   const totalMultiplier = picks.reduce((sum, p) => sum + p.multiplier, 0);
   if (totalMultiplier !== budget) {
     return NextResponse.json(
@@ -102,12 +103,14 @@ export async function POST(req: NextRequest) {
   const { error: deleteError } = await supabaseAdmin
     .from("picks")
     .delete()
+    .eq("game_id", game.id)
     .eq("user_id", user_id)
     .eq("episode_id", episode_id);
 
   if (deleteError) return NextResponse.json({ error: deleteError.message }, { status: 500 });
 
   const rows = picks.map((p) => ({
+    game_id: game.id,
     user_id,
     episode_id,
     survivor_id: p.survivor_id,

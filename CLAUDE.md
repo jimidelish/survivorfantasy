@@ -24,6 +24,19 @@ deployed on Vercel's free tier, connected to a GitHub repo for auto-deploy on pu
   `number` — every page uses this except Admin > Season Control, which has
   its own season picker (see below). Resolved server-side by
   `lib/currentSeason.ts`. Currently on **Season 51**.
+- **Games** (`games`, `game_members`, `lib/games.ts`): a game is one group of
+  friends playing one season. Cast, episodes, events, scoring guide, pick
+  locks and watch progress are shared by every game. Picks, winner picks,
+  standings, the catch-up leader and `is_handicap` belong to one game. Only
+  admins create games (Admin > Games). **Routes about one game's data start
+  with `await requireGame(req)`**, which also covers sign-in: the
+  `survivor_game` cookie picks between games, but only ones the user is in.
+  Always filter `picks`, `winner_picks` and the points views by `game_id`.
+  Join links (`/join/<code>`) close when Episode 1 locks; after that admins
+  add people. Leaving sets `left_at`: scores stay on the board marked "left
+  the game", and don't count towards the catch-up leader. Signed-out visitors
+  see no player standings. Backup from before the switch: database schema
+  `backup_20261219`.
 - **Sign-in** (`lib/session.ts`): a signed httpOnly cookie holds the user id
   and how they proved it. `google` = the Google account connected to that
   user (`users.auth_user_id`); `name` and `password` (shared
@@ -59,7 +72,7 @@ deployed on Vercel's free tier, connected to a GitHub repo for auto-deploy on pu
   query. If this feature is ever removed or reworked, those are the two
   routes to repoint back at the plain views. See schema comments for the
   exact joins.
-- **Winner picks** (`winner_picks` table, one row per `user_id`+`season_id`):
+- **Winner picks** (`winner_picks` table, one row per `game_id`+`user_id`):
   a user's single season-long bet on who wins, set/changed freely on My
   Picks until an admin locks it (`seasons.winner_picks_locked`, toggled
   from Season Control, enforced server-side by `POST /api/winner-pick` the
@@ -138,7 +151,7 @@ deployed on Vercel's free tier, connected to a GitHub repo for auto-deploy on pu
     `lib/rewindSurvivors.ts` undoes hidden eliminations and vote changes from
     each event's `trigger_effect`; tribes and advantages go by timestamp
     against the first hidden event, since admins also change those by hand.
-  Signed-out visitors are unrestricted on Home and Scores, as always.
+  Signed-out visitors are unrestricted on Scores by survivor, as always.
   `POST /api/picks` refuses an episode the user has marked watched, even if
   an admin unlocked it.
 - **Advantages** are their own table (`survivor_advantages`), not a field on

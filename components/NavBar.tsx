@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AppUser, Season, LOCAL_STORAGE_KEY } from "@/lib/types";
 import { storeUser } from "@/lib/currentUser";
+import { switchGame, useGames } from "@/lib/useGames";
 
 function NavLink({ href, label }: { href: string; label: string }) {
   const pathname = usePathname();
@@ -25,6 +26,7 @@ export default function NavBar() {
   const router = useRouter();
   const [user, setUser] = useState<AppUser | null>(null);
   const [season, setSeason] = useState<Season | null>(null);
+  const games = useGames(user);
 
   useEffect(() => {
     function syncUser() {
@@ -82,6 +84,20 @@ export default function NavBar() {
           {user && <NavLink href="/events" label="Episode Events" />}
           {user && <NavLink href="/vote" label="Vote" />}
           {user?.is_admin && <NavLink href="/admin" label="Admin" />}
+          {games?.current && games.games.length > 1 && (
+            <select
+              aria-label="Game"
+              value={games.current.id}
+              onChange={(e) => switchGame(e.target.value)}
+              className="max-w-[9rem] rounded-full border border-surface2 bg-surface px-3 py-1 text-xs"
+            >
+              {games.games.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          )}
           <Link
             href="/login"
             className="rounded-full border border-gold/50 px-3 py-1 text-xs text-gold hover:bg-gold/10"

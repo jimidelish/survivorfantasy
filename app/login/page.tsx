@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppUser } from "@/lib/types";
 import { storeUser } from "@/lib/currentUser";
+import AccountPanel from "@/components/AccountPanel";
 import GoogleButton from "@/components/GoogleButton";
 
 type ListedPlayer = Pick<AppUser, "id" | "name" | "is_admin">;
@@ -15,6 +16,7 @@ const ERRORS: Record<string, string> = {
   unknown:
     "That Google account isn't connected to a player yet. Ask an admin for your personal link, or for a link to join a game.",
   bad_link: "That personal link has already been used or replaced. Ask an admin for a new one.",
+  join_closed: "That join link has closed. Ask an admin to add you.",
   already_connected: "That Google account is already connected to another player.",
 };
 
@@ -117,7 +119,9 @@ export default function LoginPage() {
       {notice && <p className="mt-4 text-sm text-gold">{notice}</p>}
       {error && <p className="mt-4 text-sm text-ember">{error}</p>}
 
-      {pendingAdmin ? (
+      {current ? (
+        <AccountPanel user={current} onChange={setCurrent} />
+      ) : pendingAdmin ? (
         <form
           onSubmit={(e) => {
             e.preventDefault();

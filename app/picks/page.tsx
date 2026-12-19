@@ -10,6 +10,7 @@ import {
   MAX_MULTIPLIER_PER_SURVIVOR,
   getAdvantageColor,
 } from "@/lib/types";
+import { useGames } from "@/lib/useGames";
 import { useWatchProgress } from "@/lib/useWatchProgress";
 import SurvivorAvatar from "@/components/SurvivorAvatar";
 import WatchButton from "@/components/WatchButton";
@@ -58,6 +59,8 @@ export default function PicksPage() {
   const [sortBy, setSortBy] = useState<"alphabetical" | "average" | "total">("alphabetical");
 
   const watch = useWatchProgress(user);
+  const games = useGames(user);
+  const game = games?.current ?? null;
   const currentEpisode = episodes.find((e) => e.id === episodeId);
   // Everything about survivors on this page is shown as of this episode: the
   // one before the episode being picked, or earlier if this user hasn't
@@ -94,7 +97,7 @@ export default function PicksPage() {
   }, [router]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!game) return;
     fetch("/api/winner-pick")
       .then((r) => r.json())
       .then((data) => {
@@ -102,7 +105,7 @@ export default function PicksPage() {
         setWinnerPickDraft(data.survivor_id || "");
         setWinnerPicksLocked(!!data.locked);
       });
-  }, [user]);
+  }, [game]);
 
   async function saveWinnerPick() {
     if (!user || !winnerPickDraft) return;
@@ -151,7 +154,7 @@ export default function PicksPage() {
   }, [asOfEpisode]);
 
   useEffect(() => {
-    if (!user || !episodeId) return;
+    if (!game || !episodeId) return;
     fetch(`/api/picks?episode_id=${episodeId}`)
       .then((r) => r.json())
       .then((data) => {
@@ -163,20 +166,20 @@ export default function PicksPage() {
     fetch(`/api/picks/budget?episode_id=${episodeId}`)
       .then((r) => r.json())
       .then(setBudget);
-  }, [user, episodeId]);
+  }, [game, episodeId]);
 
   // Handicap-only: lets a struggling player see everyone else's picks for
   // the episode before locking in their own, as an opt-in disadvantage
   // offset — see is_handicap in schema.sql.
   useEffect(() => {
-    if (!user?.is_handicap || !episodeId) {
+    if (!game?.is_handicap || !episodeId) {
       setAllPicks([]);
       return;
     }
     fetch(`/api/picks/all?episode_id=${episodeId}`)
       .then((r) => r.json())
       .then(setAllPicks);
-  }, [user, episodeId]);
+  }, [game, episodeId]);
 
   const picksLocked =
     !!currentEpisode &&
@@ -328,6 +331,13 @@ export default function PicksPage() {
 
   if (loading || !survivorsLoaded) return <p className="text-sm text-muted">Loading roster…</p>;
   if (!user) return null;
+  if (games && !game) {
+    return (
+      <p className="text-sm text-muted">
+        You&apos;re not in a game this season. Open the join link an admin sent you.
+      </p>
+    );
+  }
 
   // Eliminated survivors are kept in the list (greyed out, sorted last) rather
   // than removed, so a player can still see who's out. `/api/survivors`
@@ -336,6 +346,9 @@ export default function PicksPage() {
   return (
     <div>
       <h1 className="font-display text-3xl font-semibold">Your picks</h1>
+      {games && games.games.length > 1 && (
+        <p className="mt-2 text-sm text-gold">For {game?.name}</p>
+      )}
       <p className="mt-2 text-sm text-muted">
         Assign your multiplier budget across any number of survivors — up to{" "}
         {MAX_MULTIPLIER_PER_SURVIVOR}× on any one survivor.
@@ -449,7 +462,7 @@ export default function PicksPage() {
         </div>
       )}
 
-      {user.is_handicap && (
+      {game?.is_handicap && (
         <div className="mt-6 rounded-md border border-gold/30 bg-surface px-5 py-4">
           <span className="font-display text-lg">Other players&apos; picks</span>
           <p className="mt-1 text-xs text-muted">
@@ -658,7 +671,7 @@ export default function PicksPage() {
                     )}
                   </div>
 
-                  {user.is_handicap && otherPicksBySurvivor.has(s.id) && (
+                  {game?.is_handicap && otherPicksBySurvivor.has(s.id) && (
                     <p className="mt-2 text-[11px] text-gold">
                       Picked by{" "}
                       {otherPicksBySurvivor

@@ -34,10 +34,7 @@ create table if not exists users (
   id uuid primary key default gen_random_uuid(),
   name text not null unique,
   is_admin boolean not null default false,
-  -- Opt-in disadvantage-offsetting mode: on My Picks, a handicap user can
-  -- see everyone else's picks for the episode (including on each survivor's
-  -- card), before locking in their own. Toggled by hand via SQL, same as
-  -- is_admin — no admin-page UI for it.
+  -- Unused: moved to game_members.is_handicap, so it can differ per game.
   is_handicap boolean not null default false,
   -- The Supabase Auth user behind their Google account. Null until they
   -- connect one; until then they sign in by name (lib/session.ts).
@@ -226,8 +223,39 @@ create index if not exists idx_events_episode on events(episode_id);
 create index if not exists idx_events_survivor on events(survivor_id);
 
 -- ============================================================
+-- GAMES
+-- One group of friends playing one season. Cast, episodes, events, scoring
+-- and pick locks are shared by every game; picks, winner picks, standings
+-- and the catch-up bonus belong to a game. See lib/games.ts.
+-- ============================================================
+create table if not exists games (
+  id uuid primary key default gen_random_uuid(),
+  season_id uuid not null references seasons(id) on delete cascade,
+  name text not null,
+  -- For /join/<code>. Works until the season's first episode locks.
+  join_code text not null unique default substr(replace(gen_random_uuid()::text, '-', ''), 1, 12),
+  created_at timestamptz not null default now(),
+  unique (season_id, name)
+);
+
+create table if not exists game_members (
+  game_id uuid not null references games(id) on delete cascade,
+  user_id uuid not null references users(id) on delete cascade,
+  -- Sees everyone else's picks before making their own. Set in Admin > Games.
+  is_handicap boolean not null default false,
+  joined_at timestamptz not null default now(),
+  left_at timestamptz, -- set = left or removed; their scores stay on the board
+  primary key (game_id, user_id)
+);
+
+create index if not exists idx_game_members_user on game_members(user_id);
+
+alter table games enable row level security; -- server only
+alter table game_members enable row level security;
+
+-- ============================================================
 -- PICKS
--- One row per (user, episode, survivor). Multiplier is 1-3.
+-- One row per (game, user, episode, survivor). Multiplier is 1-3.
 -- The app enforces (server-side) that the multipliers a user assigns
 -- for a given episode sum to exactly their budget for that episode
 -- (base 7, +1 per full 100 points they trailed the leader after the
@@ -236,34 +264,36 @@ create index if not exists idx_events_survivor on events(survivor_id);
 -- ============================================================
 create table if not exists picks (
   id uuid primary key default gen_random_uuid(),
+  game_id uuid not null references games(id) on delete cascade,
   user_id uuid not null references users(id) on delete cascade,
   episode_id uuid not null references episodes(id) on delete cascade,
   survivor_id uuid not null references survivors(id) on delete cascade,
   multiplier integer not null check (multiplier >= 1 and multiplier <= 3),
   created_at timestamptz not null default now(),
-  unique (user_id, episode_id, survivor_id)
+  unique (game_id, user_id, episode_id, survivor_id)
 );
 
 create index if not exists idx_picks_user_episode on picks(user_id, episode_id);
 
 -- ============================================================
 -- WINNER PICKS
--- One survivor per (user, season) — a season-long bet, not tied to any
+-- One survivor per (game, user) — a season-long bet, not tied to any
 -- episode's weekly picks/budget. Worth +1x that survivor's points on top
 -- of whatever the user separately picks them at each week (stacks, doesn't
 -- replace), for every episode of the season including ones before the
 -- pick was made and ones after the survivor is eliminated. Freely
--- changeable (upsert on user_id+season_id) until an admin locks the season
+-- changeable (upsert on game_id+user_id) until an admin locks the season
 -- via Admin > Season Control (seasons.winner_picks_locked).
 -- ============================================================
 create table if not exists winner_picks (
   id uuid primary key default gen_random_uuid(),
+  game_id uuid not null references games(id) on delete cascade,
   user_id uuid not null references users(id) on delete cascade,
   season_id uuid not null references seasons(id) on delete cascade,
   survivor_id uuid not null references survivors(id) on delete cascade,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  unique (user_id, season_id)
+  unique (game_id, user_id)
 );
 
 create index if not exists idx_winner_picks_season on winner_picks(season_id);
@@ -316,10 +346,11 @@ alter table rule_votes enable row level security;
 -- POINTS CALCULATION VIEWS
 -- Computed on the fly from events/picks, so they're always in sync —
 -- no separate table to keep updated when events or event_types change.
+-- security_invoker keeps them behind the tables' RLS; keep it on new ones.
 -- ============================================================
 
 -- Total points each survivor scored in each episode.
-create or replace view survivor_episode_points as
+create or replace view survivor_episode_points with (security_invoker = on) as
 select
   e.episode_id,
   e.survivor_id,
@@ -334,25 +365,19 @@ group by e.episode_id, e.survivor_id;
 -- this number stays queryable on its own as a "without winner pick"
 -- baseline for as long as that's useful. See user_episode_points_with_
 -- winner_pick below for the total actually shown as real standings.
-create or replace view user_episode_points as
-select
-  p.user_id,
-  p.episode_id,
-  sum(coalesce(sep.points, 0) * p.multiplier) as points
+create or replace view user_episode_points with (security_invoker = on) as
+select p.user_id, p.episode_id, sum(coalesce(sep.points, 0) * p.multiplier) as points, p.game_id
 from picks p
 left join survivor_episode_points sep
   on sep.episode_id = p.episode_id and sep.survivor_id = p.survivor_id
-group by p.user_id, p.episode_id;
+group by p.user_id, p.episode_id, p.game_id;
 
 -- Just the winner-pick bonus component, isolated: a user's winner pick's
 -- survivor's points that episode (flat x1), for every episode of that
 -- pick's season — even one where they didn't separately pick that
 -- survivor at all, and even after the survivor is eliminated.
-create or replace view winner_pick_episode_points as
-select
-  wp.user_id,
-  e.id as episode_id,
-  coalesce(sep.points, 0) as points
+create or replace view winner_pick_episode_points with (security_invoker = on) as
+select wp.user_id, e.id as episode_id, coalesce(sep.points, 0) as points, wp.game_id
 from winner_picks wp
 join episodes e on e.season_id = wp.season_id
 left join survivor_episode_points sep
@@ -363,37 +388,32 @@ left join survivor_episode_points sep
 -- lacks (e.g. a winner pick with no matching weekly pick that episode).
 -- This — not the plain user_episode_points above — is what Scores and
 -- Home standings actually display.
-create or replace view user_episode_points_with_winner_pick as
+create or replace view user_episode_points_with_winner_pick with (security_invoker = on) as
 select
   coalesce(uep.user_id, wpp.user_id) as user_id,
   coalesce(uep.episode_id, wpp.episode_id) as episode_id,
-  coalesce(uep.points, 0) + coalesce(wpp.points, 0) as points
+  coalesce(uep.points, 0) + coalesce(wpp.points, 0) as points,
+  coalesce(uep.game_id, wpp.game_id) as game_id
 from user_episode_points uep
 full outer join winner_pick_episode_points wpp
-  on uep.user_id = wpp.user_id and uep.episode_id = wpp.episode_id;
+  on uep.user_id = wpp.user_id and uep.episode_id = wpp.episode_id and uep.game_id = wpp.game_id;
 
 -- Season-to-date totals per user, weekly picks only — feeds the
 -- multiplier budget's "behind the leader" bonus, and doubles as the
 -- "without winner pick" comparison baseline.
-create or replace view user_season_points as
-select
-  ep.season_id,
-  uep.user_id,
-  sum(uep.points) as points
+create or replace view user_season_points with (security_invoker = on) as
+select ep.season_id, uep.user_id, sum(uep.points) as points, uep.game_id
 from user_episode_points uep
 join episodes ep on ep.id = uep.episode_id
-group by ep.season_id, uep.user_id;
+group by ep.season_id, uep.user_id, uep.game_id;
 
 -- Season-to-date totals including the winner-pick bonus — what Home
 -- standings and Scores actually display as real season totals.
-create or replace view user_season_points_with_winner_pick as
-select
-  ep.season_id,
-  uepw.user_id,
-  sum(uepw.points) as points
+create or replace view user_season_points_with_winner_pick with (security_invoker = on) as
+select ep.season_id, uepw.user_id, sum(uepw.points) as points, uepw.game_id
 from user_episode_points_with_winner_pick uepw
 join episodes ep on ep.id = uepw.episode_id
-group by ep.season_id, uepw.user_id;
+group by ep.season_id, uepw.user_id, uepw.game_id;
 
 -- ============================================================
 -- SEED DATA

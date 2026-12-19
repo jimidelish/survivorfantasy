@@ -2,7 +2,21 @@ export interface AppUser {
   id: string;
   name: string;
   is_admin: boolean;
+}
+
+// A game the signed-in user is playing in. is_handicap = sees everyone's
+// picks before making their own, in this game.
+export interface GameMembership {
+  id: string;
+  name: string;
   is_handicap: boolean;
+}
+
+export interface AdminGame {
+  id: string;
+  name: string;
+  join_code: string;
+  members: { user_id: string; name: string; is_handicap: boolean; left: boolean }[];
 }
 
 export interface Season {
@@ -140,6 +154,7 @@ export interface Pick {
 export interface LeaderboardRow {
   user_id: string;
   name: string;
+  left: boolean; // no longer in the game, but their scores stay
   total_points: number;
 }
 

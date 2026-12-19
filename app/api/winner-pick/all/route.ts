@@ -1,20 +1,21 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
-import { getCurrentSeason } from "@/lib/currentSeason";
+import { requireGame } from "@/lib/games";
 
-// Every user's winner pick for the current season, with enough survivor
+// Everyone's winner pick in this game, once they're locked, with enough survivor
 // detail to render an avatar — powers the "Winner picks" spoiler section
 // on the Home page. Only users who've actually made a pick are included.
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  const season = await getCurrentSeason();
-  if (!season) return NextResponse.json([]);
+export async function GET(req: NextRequest) {
+  const { game, season, denied } = await requireGame(req);
+  if (denied) return denied;
+  if (!season.winner_picks_locked) return NextResponse.json([]);
 
   const { data, error } = await supabaseAdmin
     .from("winner_picks")
     .select("users(id, name), survivors(id, name, photo_url)")
-    .eq("season_id", season.id);
+    .eq("game_id", game.id);
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 

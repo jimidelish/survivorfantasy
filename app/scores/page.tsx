@@ -61,7 +61,7 @@ export default function ScoresPage() {
   useEffect(() => {
     setLoading(true);
     fetch(`/api/points?by=${view}&with_winner_pick=${withWinnerPick}`)
-      .then((r) => r.json())
+      .then((r) => (r.ok ? r.json() : { episodes: [], series: [] }))
       .then((result: PointsResponse) => {
         setData(result);
         setSelectedEpisodeId((prev) => {
@@ -168,7 +168,9 @@ export default function ScoresPage() {
             emptyLabel={
               data.episodes.length > 0
                 ? "Nothing to show until you've watched an episode."
-                : "No episodes logged yet this season."
+                : view === "user" && !user
+                  ? "Sign in to see your game's scores."
+                  : "No scores to show yet this season."
             }
             activeEpisodeId={scope === "episode" ? selectedEpisodeId : null}
             onEpisodeToggle={(episodeId) => {

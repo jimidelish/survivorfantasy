@@ -335,6 +335,12 @@ unlocks it. Signed-out visitors see Home and Scores unrestricted.
   episode active when it airs, lock it once tribal council happens), but
   they're independent so you have room to, say, unlock a past episode to fix
   a mistake without changing what's currently "active."
+- **Separate games.** Each group of friends has its own game: its own picks,
+  standings and catch-up bonus, on the same cast, episodes, events and
+  scoring. Admins create games and share join links from Admin > Games. Join
+  links close when Episode 1 locks; after that an admin adds people. Someone in
+  several games switches between them in the header. A new season needs a new
+  game for each group.
 - **Sign-in is moving to Google.** Each existing player connects a Google
   account once, through a personal link from Admin > Players, and keeps their
   picks, scores and votes. Until then they can still pick their name, and
@@ -364,6 +370,7 @@ app/
   scoring/page.tsx             Scoring Guide (public; per-category inline edit + Add/remove advantage for admins)
   admin/page.tsx              Admin: Season Control (+ Season Setup) / Update Survivors / Assign Tribes
   login/page.tsx                Google sign-in, or by name until connected
+  join/[code]/page.tsx           Game join link
   connect/page.tsx               Personal link landing page
   api/
     seasons/                    Every season, newest first (Season Control's picker)
@@ -390,6 +397,8 @@ app/
     points/                              Per-episode points, by user or survivor
     standings/                            Season-to-date leaderboard (optional ?max_episode_number=
                                              to stop at the last watched episode)
+    games/, games/join/, games/leave/        Your games: list, switch, join, leave
+    admin/games/                              Create, rename, manage members
     users/                                  Players who still sign in by name
     session/                                 Who's signed in; sign in by name/password; sign out
     auth/google/, auth/callback/              Google sign-in, there and back

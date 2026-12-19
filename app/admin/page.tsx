@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import {
+  AdminGame,
   AppUser,
   Episode,
   Season,
@@ -10,11 +11,12 @@ import {
   ADVANTAGE_TYPES,
   LOCAL_STORAGE_KEY,
 } from "@/lib/types";
+import GamesTab from "./GamesTab";
 import PlayersTab from "./PlayersTab";
 import CsvUpload from "@/components/CsvUpload";
 import UserPicksList, { UserPicksGroup } from "@/components/UserPicksList";
 
-type Tab = "control" | "updateSurvivors" | "assignTribes" | "players";
+type Tab = "control" | "updateSurvivors" | "assignTribes" | "games" | "players";
 
 export default function AdminPage() {
   const [user, setUser] = useState<AppUser | null>(null);
@@ -52,6 +54,7 @@ export default function AdminPage() {
           { id: "control", label: "Season Control" },
           { id: "updateSurvivors", label: "Update Survivors" },
           { id: "assignTribes", label: "Assign Tribes" },
+          { id: "games", label: "Games" },
           { id: "players", label: "Players" },
         ].map((t) => (
           <button
@@ -72,6 +75,7 @@ export default function AdminPage() {
         {tab === "control" && <SeasonControlTab />}
         {tab === "updateSurvivors" && <UpdateSurvivorsTab />}
         {tab === "assignTribes" && <AssignTribesTab />}
+        {tab === "games" && <GamesTab />}
         {tab === "players" && <PlayersTab />}
       </div>
     </div>
@@ -122,6 +126,8 @@ function SeasonControlTab() {
   const [newNumber, setNewNumber] = useState("");
   const [newTitle, setNewTitle] = useState("");
 
+  const [games, setGames] = useState<AdminGame[]>([]);
+  const [picksGameId, setPicksGameId] = useState("");
   const [picksEpisodeId, setPicksEpisodeId] = useState("");
   const [picksGroups, setPicksGroups] = useState<UserPicksGroup[]>([]);
   const [picksLoading, setPicksLoading] = useState(false);
@@ -147,6 +153,16 @@ function SeasonControlTab() {
       .then(setWinnerPickStats);
   }, [selectedSeasonId]);
 
+  useEffect(() => {
+    if (!selectedSeasonId) return;
+    fetch(`/api/admin/games?season_id=${selectedSeasonId}`)
+      .then((r) => (r.ok ? r.json() : []))
+      .then((list: AdminGame[]) => {
+        setGames(list);
+        setPicksGameId(list[0]?.id ?? "");
+      });
+  }, [selectedSeasonId]);
+
   function refreshEpisodes() {
     if (!selectedSeasonId) return;
     setLoading(true);
@@ -163,13 +179,16 @@ function SeasonControlTab() {
   useEffect(refreshEpisodes, [selectedSeasonId]);
 
   useEffect(() => {
-    if (!picksEpisodeId) return;
+    if (!picksEpisodeId || !picksGameId) {
+      setPicksGroups([]);
+      return;
+    }
     setPicksLoading(true);
-    fetch(`/api/picks/all?episode_id=${picksEpisodeId}`)
+    fetch(`/api/picks/all?episode_id=${picksEpisodeId}&game_id=${picksGameId}`)
       .then((r) => r.json())
       .then(setPicksGroups)
       .finally(() => setPicksLoading(false));
-  }, [picksEpisodeId]);
+  }, [picksEpisodeId, picksGameId]);
 
   async function addEpisode(e: React.FormEvent) {
     e.preventDefault();
@@ -346,6 +365,20 @@ function SeasonControlTab() {
       <div className="mt-10 rope-divider" />
 
       <h2 className="mt-8 font-display text-xl font-semibold">Picks by user</h2>
+      {games.length > 1 && (
+        <select
+          aria-label="Game"
+          value={picksGameId}
+          onChange={(e) => setPicksGameId(e.target.value)}
+          className="mr-2 mt-3 rounded-md border border-surface2 bg-surface px-3 py-2 text-sm"
+        >
+          {games.map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.name}
+            </option>
+          ))}
+        </select>
+      )}
       <select
         value={picksEpisodeId}
         onChange={(e) => setPicksEpisodeId(e.target.value)}
