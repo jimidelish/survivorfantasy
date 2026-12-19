@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
-import { requireAdmin } from "@/lib/adminSession";
+import { requireAdmin } from "@/lib/session";
 import { getTriggerAction } from "@/lib/eventTriggers";
 
 // Inline point-value and/or name edit from the Scoring Guide page — a
@@ -9,7 +9,7 @@ import { getTriggerAction } from "@/lib/eventTriggers";
 export const dynamic = "force-dynamic";
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
-  const denied = requireAdmin(req);
+  const denied = await requireAdmin(req);
   if (denied) return denied;
 
   const body = await req.json();
@@ -71,7 +71,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 // break elimination/advantage logging for anyone who later picks that name
 // again expecting normal scoring only.
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
-  const denied = requireAdmin(req);
+  const denied = await requireAdmin(req);
   if (denied) return denied;
 
   const { data: existing, error: fetchError } = await supabaseAdmin

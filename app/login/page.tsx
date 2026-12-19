@@ -2,107 +2,129 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AppUser, LOCAL_STORAGE_KEY } from "@/lib/types";
+import { AppUser } from "@/lib/types";
+import { storeUser } from "@/lib/currentUser";
+import GoogleButton from "@/components/GoogleButton";
+
+type ListedPlayer = Pick<AppUser, "id" | "name" | "is_admin">;
+
+const ERRORS: Record<string, string> = {
+  signed_out: "Please sign in again.",
+  expired: "That took too long. Try signing in again.",
+  google: "Google sign-in didn't finish. Try again.",
+  unknown:
+    "That Google account isn't connected to a player yet. Ask an admin for your personal link, or for a link to join a game.",
+  bad_link: "That personal link has already been used or replaced. Ask an admin for a new one.",
+  already_connected: "That Google account is already connected to another player.",
+};
 
 export default function LoginPage() {
   const router = useRouter();
-  const [users, setUsers] = useState<AppUser[]>([]);
-  const [name, setName] = useState("");
+  const [current, setCurrent] = useState<AppUser | null>(null);
+  const [players, setPlayers] = useState<ListedPlayer[]>([]);
+  const [google, setGoogle] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [pendingAdmin, setPendingAdmin] = useState<AppUser | null>(null);
+  const [notice, setNotice] = useState("");
+  const [pendingAdmin, setPendingAdmin] = useState<ListedPlayer | null>(null);
   const [adminPassword, setAdminPassword] = useState("");
-  const [verifying, setVerifying] = useState(false);
-  const [passwordError, setPasswordError] = useState<string | null>(null);
-
-  // Sent here by NavBar because the admin session is missing or expired.
-  const [adminExpired, setAdminExpired] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    setAdminExpired(new URLSearchParams(window.location.search).has("admin_expired"));
-    fetch("/api/users")
-      .then((r) => r.json())
-      .then((data) => setUsers(data))
-      .finally(() => setLoading(false));
+    const params = new URLSearchParams(window.location.search);
+    setNotice(ERRORS[params.get("error") ?? ""] ?? "");
+    Promise.all(
+      ["/api/session", "/api/users", "/api/auth/google"].map((url) =>
+        fetch(url).then((r) => (r.ok ? r.json() : Promise.reject()))
+      )
+    )
+      .then(([session, list, auth]) => {
+        if (session.user && params.has("signed_in")) {
+          finish(session.user);
+          return;
+        }
+        setCurrent(session.user);
+        setPlayers(list);
+        setGoogle(auth.enabled);
+        setLoading(false);
+      })
+      .catch(() => {
+        setError("Couldn't load sign-in. Refresh to try again.");
+        setLoading(false);
+      });
+    // Only once, when the page opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function selectUser(user: AppUser) {
-    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(user));
-    // localStorage's own "storage" event only fires in OTHER tabs, not this
-    // one, so components that already read it on mount (like NavBar) won't
-    // notice a same-tab change on their own — tell them explicitly.
-    window.dispatchEvent(new Event("survivor-fantasy-user-changed"));
-    router.push("/");
-    router.refresh();
+  function finish(user: AppUser) {
+    storeUser(user);
+    router.replace("/");
   }
 
-  function handlePick(user: AppUser) {
-    if (user.is_admin) {
-      setPendingAdmin(user);
+  async function signIn(player: ListedPlayer, password?: string) {
+    setBusy(true);
+    setError("");
+    const res = await fetch("/api/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ user_id: player.id, password }),
+    }).catch(() => null);
+    const data = await res?.json().catch(() => null);
+    setBusy(false);
+    if (!res?.ok) {
+      setError(data?.error || "Something went wrong. Try again.");
+      return;
+    }
+    finish(data.user);
+  }
+
+  function pick(player: ListedPlayer) {
+    setError("");
+    if (player.is_admin) {
+      setPendingAdmin(player);
       setAdminPassword("");
-      setPasswordError(null);
     } else {
-      // Don't leave a previous admin's session behind on this device.
-      fetch("/api/admin/session", { method: "DELETE" }).catch(() => {});
-      selectUser(user);
+      signIn(player);
     }
   }
 
-  async function submitAdminPassword(e: React.FormEvent) {
-    e.preventDefault();
-    if (!pendingAdmin) return;
-    setVerifying(true);
-    setPasswordError(null);
-    const res = await fetch("/api/admin/verify-password", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password: adminPassword }),
-    });
-    const data = await res.json();
-    setVerifying(false);
-    if (!res.ok || !data.ok) {
-      setPasswordError(data.error || "Incorrect password.");
+  async function signOut() {
+    const res = await fetch("/api/session", { method: "DELETE" }).catch(() => null);
+    if (!res?.ok) {
+      setError("Couldn't sign you out. Try again.");
       return;
     }
-    selectUser(pendingAdmin);
+    storeUser(null);
+    setCurrent(null);
   }
 
-  async function createUser(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    const trimmed = name.trim();
-    if (!trimmed) return;
-    const res = await fetch("/api/users", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: trimmed }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.error || "Something went wrong.");
-      return;
-    }
-    selectUser(data);
-  }
+  if (loading) return <p className="text-sm text-muted">Loading…</p>;
 
   return (
     <div className="mx-auto max-w-md">
-      <h1 className="font-display text-3xl font-semibold">Who's playing?</h1>
-      <p className="mt-2 text-sm text-muted">
-        This league uses simple name-based sign-in for a trusted group of friends —
-        no password required. Pick your name, or add it if this is your first visit.
-      </p>
-
-      {adminExpired && (
-        <p className="mt-4 text-sm text-gold">
-          Admins need to sign in again. Pick your name and enter the admin password.
-        </p>
+      <h1 className="font-display text-3xl font-semibold">
+        {current ? `Signed in as ${current.name}` : "Sign in"}
+      </h1>
+      {current && (
+        <button
+          type="button"
+          onClick={signOut}
+          className="mt-4 rounded-md border border-surface2 px-4 py-2 text-sm text-muted hover:border-gold/50"
+        >
+          Sign out
+        </button>
       )}
-
-      <div className="mt-8 rope-divider" />
+      {notice && <p className="mt-4 text-sm text-gold">{notice}</p>}
+      {error && <p className="mt-4 text-sm text-ember">{error}</p>}
 
       {pendingAdmin ? (
-        <form onSubmit={submitAdminPassword} className="mt-6 space-y-3">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            signIn(pendingAdmin, adminPassword);
+          }}
+          className="mt-6 space-y-3"
+        >
           <p className="text-sm text-muted">
             <span className="text-gold">{pendingAdmin.name}</span> is an admin account. Enter the
             admin password to continue.
@@ -112,17 +134,17 @@ export default function LoginPage() {
             value={adminPassword}
             onChange={(e) => setAdminPassword(e.target.value)}
             autoFocus
+            aria-label="Admin password"
             placeholder="Admin password"
             className="w-full rounded-md border border-surface2 bg-surface px-4 py-3 text-parchment placeholder:text-muted focus:border-gold"
           />
-          {passwordError && <p className="text-sm text-rust">{passwordError}</p>}
           <div className="flex gap-2">
             <button
               type="submit"
-              disabled={verifying || !adminPassword}
-              className="rounded-md bg-ember px-5 py-3 font-medium text-jungle transition-opacity hover:opacity-90 disabled:opacity-40"
+              disabled={busy || !adminPassword}
+              className="rounded-md bg-ember px-5 py-3 font-medium text-jungle hover:opacity-90 disabled:opacity-40"
             >
-              {verifying ? "Checking…" : "Unlock"}
+              {busy ? "Checking…" : "Unlock"}
             </button>
             <button
               type="button"
@@ -135,41 +157,36 @@ export default function LoginPage() {
         </form>
       ) : (
         <>
-          {loading ? (
-            <p className="mt-6 text-sm text-muted">Loading players…</p>
-          ) : (
-            <ul className="mt-6 space-y-2">
-              {users.map((u) => (
-                <li key={u.id}>
-                  <button
-                    onClick={() => handlePick(u)}
-                    className="w-full rounded-md border border-surface2 bg-surface px-4 py-3 text-left text-parchment transition-colors hover:border-gold/60"
-                  >
-                    {u.name}
-                    {u.is_admin && <span className="ml-2 text-xs text-gold">admin</span>}
-                  </button>
-                </li>
-              ))}
-            </ul>
+          {google && (
+            <div className="mt-6">
+              <GoogleButton />
+            </div>
           )}
-
-          <div className="mt-8 rope-divider" />
-
-          <form onSubmit={createUser} className="mt-6 flex gap-2">
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Add your name"
-              className="flex-1 rounded-md border border-surface2 bg-surface px-4 py-3 text-parchment placeholder:text-muted focus:border-gold"
-            />
-            <button
-              type="submit"
-              className="rounded-md bg-ember px-5 py-3 font-medium text-jungle transition-opacity hover:opacity-90"
-            >
-              Join
-            </button>
-          </form>
-          {error && <p className="mt-3 text-sm text-rust">{error}</p>}
+          {players.length > 0 && (
+            <>
+              {google && <div className="mt-8 rope-divider" />}
+              <p className="mt-6 text-sm text-muted">
+                {google
+                  ? "Haven't connected Google yet? Pick your name for now. An admin can send you a personal link to connect it."
+                  : "Pick your name."}
+              </p>
+              <ul className="mt-4 space-y-2">
+                {players.map((p) => (
+                  <li key={p.id}>
+                    <button
+                      type="button"
+                      onClick={() => pick(p)}
+                      disabled={busy}
+                      className="w-full rounded-md border border-surface2 bg-surface px-4 py-3 text-left text-parchment transition-colors hover:border-gold/60 disabled:opacity-40"
+                    >
+                      {p.name}
+                      {p.is_admin && <span className="ml-2 text-xs text-gold">admin</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </>
       )}
     </div>

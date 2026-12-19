@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
-import { requireAdmin } from "@/lib/adminSession";
+import { requireAdmin } from "@/lib/session";
 
 // Removes one entry from a survivor's tribe history, from Admin > Update
 // Survivors — for correcting a mistaken assignment (e.g. a wrong drag in
@@ -11,7 +11,7 @@ import { requireAdmin } from "@/lib/adminSession";
 export const dynamic = "force-dynamic";
 
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
-  const denied = requireAdmin(req);
+  const denied = await requireAdmin(req);
   if (denied) return denied;
 
   const { data: entry } = await supabaseAdmin

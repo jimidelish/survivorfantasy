@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AppUser, Season, LOCAL_STORAGE_KEY } from "@/lib/types";
+import { storeUser } from "@/lib/currentUser";
 
 function NavLink({ href, label }: { href: string; label: string }) {
   const pathname = usePathname();
@@ -45,27 +46,27 @@ export default function NavBar() {
       .then(setSeason)
       .catch(() => {});
 
-    // Picks up a same-tab user switch from the login page (see its
-    // selectUser) — localStorage's own "storage" event doesn't fire here.
+    // Picks up a same-tab user switch from the login page (see
+    // storeUser) — localStorage's own "storage" event doesn't fire here.
     window.addEventListener("survivor-fantasy-user-changed", syncUser);
     return () => window.removeEventListener("survivor-fantasy-user-changed", syncUser);
   }, []);
 
-  // Admin controls only work with a server-side admin session (see
-  // lib/adminSession.ts), so an admin without one has to sign in again.
-  const isAdmin = !!user?.is_admin;
+  // The server's session decides who's signed in, so bring the browser's copy
+  // in line with it when the app opens.
   useEffect(() => {
-    if (!isAdmin) return;
-    fetch("/api/admin/session")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((session: { admin: boolean } | null) => {
-        if (!session || session.admin) return;
-        localStorage.removeItem(LOCAL_STORAGE_KEY);
-        setUser(null);
-        router.push("/login?admin_expired=1");
+    const before = localStorage.getItem(LOCAL_STORAGE_KEY);
+    fetch("/api/session")
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then(({ user: sessionUser }: { user: AppUser | null }) => {
+        // Someone may have signed in or out while this was loading.
+        if (localStorage.getItem(LOCAL_STORAGE_KEY) !== before) return;
+        if (JSON.stringify(sessionUser) === (before ?? "null")) return;
+        storeUser(sessionUser);
+        if (!sessionUser) router.push("/login?error=signed_out");
       })
       .catch(() => {});
-  }, [isAdmin, router]);
+  }, [router]);
 
   return (
     <header className="border-b border-surface2 bg-surface/60">

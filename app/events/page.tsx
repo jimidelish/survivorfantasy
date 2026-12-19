@@ -110,7 +110,7 @@ export default function EventsPage() {
 
   useEffect(() => {
     if (!user || !episodeId) return;
-    fetch(`/api/picks?user_id=${user.id}&episode_id=${episodeId}`)
+    fetch(`/api/picks?episode_id=${episodeId}`)
       .then((r) => r.json())
       .then((data: { survivor_id: string }[]) =>
         setMyPickSurvivorIds(new Set(data.map((p) => p.survivor_id)))

@@ -1,0 +1,44 @@
+import { NextRequest, NextResponse } from "next/server";
+import supabaseAdmin from "@/lib/supabaseAdmin";
+import { endSession, getSessionUser, safeEqual, startSession } from "@/lib/session";
+
+export const dynamic = "force-dynamic";
+
+// Who this browser is signed in as, or null.
+export async function GET(req: NextRequest) {
+  return NextResponse.json({ user: await getSessionUser(req) });
+}
+
+// Signs in someone who hasn't connected a Google account yet: players by
+// name, admins with the shared admin password. Body: { user_id, password? }
+export async function POST(req: NextRequest) {
+  const { user_id, password } = await req.json();
+  const { data: user } = await supabaseAdmin
+    .from("users")
+    .select("id, name, is_admin, is_handicap, auth_user_id")
+    .eq("id", String(user_id))
+    .maybeSingle();
+  if (!user) return NextResponse.json({ error: "Player not found." }, { status: 404 });
+  if (user.auth_user_id) {
+    return NextResponse.json({ error: `${user.name} signs in with Google.` }, { status: 403 });
+  }
+  if (user.is_admin) {
+    const expected = process.env.ADMIN_ACCESS_PASSWORD;
+    if (!expected) {
+      return NextResponse.json({ error: "Admin password isn't configured." }, { status: 500 });
+    }
+    if (!safeEqual(String(password ?? ""), expected)) {
+      return NextResponse.json({ error: "Incorrect password." }, { status: 401 });
+    }
+  }
+  const { auth_user_id: _, ...sessionUser } = user;
+  const res = NextResponse.json({ user: sessionUser });
+  startSession(res, user.id, user.is_admin ? "password" : "name");
+  return res;
+}
+
+export async function DELETE() {
+  const res = NextResponse.json({ ok: true });
+  endSession(res);
+  return res;
+}

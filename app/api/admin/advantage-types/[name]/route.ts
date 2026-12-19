@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
-import { requireAdmin } from "@/lib/adminSession";
+import { requireAdmin } from "@/lib/session";
 import { isHardcodedTrigger } from "@/lib/eventTriggers";
 
 // Removes a custom advantage type from the Scoring Guide's Remove tab —
@@ -15,7 +15,7 @@ import { isHardcodedTrigger } from "@/lib/eventTriggers";
 export const dynamic = "force-dynamic";
 
 export async function DELETE(req: NextRequest, { params }: { params: { name: string } }) {
-  const denied = requireAdmin(req);
+  const denied = await requireAdmin(req);
   if (denied) return denied;
 
   const name = decodeURIComponent(params.name);

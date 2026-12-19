@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
+import { requireUser } from "@/lib/session";
 import { VOTE_SEASON_NUMBER, parseBallot } from "@/lib/ruleVote";
 
 // The rules vote (/vote). One ballot per user, changeable anytime — there's
@@ -51,28 +52,26 @@ async function loadVote(userId: string) {
 }
 
 export async function GET(req: NextRequest) {
-  const userId = req.nextUrl.searchParams.get("user_id");
-  if (!userId) {
-    return NextResponse.json({ error: "user_id query param is required." }, { status: 400 });
-  }
-  return loadVote(userId);
+  const { user, denied } = await requireUser(req);
+  if (denied) return denied;
+  return loadVote(user.id);
 }
 
 export async function POST(req: NextRequest) {
-  const body = await req.json();
-  const userId = body.user_id as string;
-  if (!userId) return NextResponse.json({ error: "user_id is required." }, { status: 400 });
+  const { user, denied } = await requireUser(req);
+  if (denied) return denied;
 
+  const body = await req.json();
   const parsed = parseBallot(body.ballot);
   if ("error" in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 });
 
   const { error } = await supabaseAdmin
     .from("rule_votes")
     .upsert(
-      { user_id: userId, ...parsed.ballot, updated_at: new Date().toISOString() },
+      { user_id: user.id, ...parsed.ballot, updated_at: new Date().toISOString() },
       { onConflict: "user_id" }
     );
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-  return loadVote(userId);
+  return loadVote(user.id);
 }

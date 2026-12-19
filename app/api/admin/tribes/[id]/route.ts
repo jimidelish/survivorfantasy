@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
-import { requireAdmin } from "@/lib/adminSession";
+import { requireAdmin } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
 // Rename and/or recolor an existing tribe.
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
-  const denied = requireAdmin(req);
+  const denied = await requireAdmin(req);
   if (denied) return denied;
 
   const body = await req.json();
@@ -34,7 +34,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 // (current_tribe_id -> null) via the FK's ON DELETE SET NULL — no manual
 // unassignment needed here.
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
-  const denied = requireAdmin(req);
+  const denied = await requireAdmin(req);
   if (denied) return denied;
 
   const { error } = await supabaseAdmin.from("tribes").delete().eq("id", params.id);

@@ -22,7 +22,7 @@ export function useWatchProgress(user: AppUser | null): Watch {
 
   const refresh = useCallback(() => {
     if (!userId) return;
-    fetch(`/api/watched?user_id=${userId}`)
+    fetch("/api/watched")
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then(setProgress)
       .catch(() => {
@@ -41,7 +41,7 @@ export function useWatchProgress(user: AppUser | null): Watch {
       const res = await fetch("/api/watched", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ user_id: userId, episode_number: episodeNumber, watched }),
+        body: JSON.stringify({ episode_number: episodeNumber, watched }),
       });
       if (!res.ok) throw new Error();
       setProgress(await res.json());

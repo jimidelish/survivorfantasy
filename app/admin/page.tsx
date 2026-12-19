@@ -10,10 +10,11 @@ import {
   ADVANTAGE_TYPES,
   LOCAL_STORAGE_KEY,
 } from "@/lib/types";
+import PlayersTab from "./PlayersTab";
 import CsvUpload from "@/components/CsvUpload";
 import UserPicksList, { UserPicksGroup } from "@/components/UserPicksList";
 
-type Tab = "control" | "updateSurvivors" | "assignTribes";
+type Tab = "control" | "updateSurvivors" | "assignTribes" | "players";
 
 export default function AdminPage() {
   const [user, setUser] = useState<AppUser | null>(null);
@@ -46,11 +47,12 @@ export default function AdminPage() {
     <div>
       <h1 className="font-display text-3xl font-semibold">Admin</h1>
 
-      <div className="mt-6 flex gap-2">
+      <div className="mt-6 flex flex-wrap gap-2">
         {[
           { id: "control", label: "Season Control" },
           { id: "updateSurvivors", label: "Update Survivors" },
           { id: "assignTribes", label: "Assign Tribes" },
+          { id: "players", label: "Players" },
         ].map((t) => (
           <button
             key={t.id}
@@ -70,6 +72,7 @@ export default function AdminPage() {
         {tab === "control" && <SeasonControlTab />}
         {tab === "updateSurvivors" && <UpdateSurvivorsTab />}
         {tab === "assignTribes" && <AssignTribesTab />}
+        {tab === "players" && <PlayersTab />}
       </div>
     </div>
   );

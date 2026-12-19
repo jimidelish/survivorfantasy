@@ -95,7 +95,7 @@ export default function PicksPage() {
 
   useEffect(() => {
     if (!user) return;
-    fetch(`/api/winner-pick?user_id=${user.id}`)
+    fetch("/api/winner-pick")
       .then((r) => r.json())
       .then((data) => {
         setWinnerPickSurvivorId(data.survivor_id || null);
@@ -111,7 +111,7 @@ export default function PicksPage() {
     const res = await fetch("/api/winner-pick", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ user_id: user.id, survivor_id: winnerPickDraft }),
+      body: JSON.stringify({ survivor_id: winnerPickDraft }),
     });
     const data = await res.json();
     setSavingWinnerPick(false);
@@ -152,7 +152,7 @@ export default function PicksPage() {
 
   useEffect(() => {
     if (!user || !episodeId) return;
-    fetch(`/api/picks?user_id=${user.id}&episode_id=${episodeId}`)
+    fetch(`/api/picks?episode_id=${episodeId}`)
       .then((r) => r.json())
       .then((data) => {
         const next: Record<string, number> = {};
@@ -160,7 +160,7 @@ export default function PicksPage() {
         setPicks(next);
         setSavedPicks(next);
       });
-    fetch(`/api/picks/budget?user_id=${user.id}&episode_id=${episodeId}`)
+    fetch(`/api/picks/budget?episode_id=${episodeId}`)
       .then((r) => r.json())
       .then(setBudget);
   }, [user, episodeId]);
@@ -305,7 +305,6 @@ export default function PicksPage() {
     setMessage(null);
     setError(null);
     const body = {
-      user_id: user.id,
       episode_id: episodeId,
       picks: Object.entries(picks).map(([survivor_id, multiplier]) => ({
         survivor_id,

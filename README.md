@@ -335,17 +335,15 @@ unlocks it. Signed-out visitors see Home and Scores unrestricted.
   episode active when it airs, lock it once tribal council happens), but
   they're independent so you have room to, say, unlock a past episode to fix
   a mistake without changing what's currently "active."
-- **Auth is intentionally simple** — name-only, no per-account passwords.
-  Fine for a trusted friend group; swap in Supabase Auth (magic links) if
-  you need more. The one exception: selecting an **admin** account on the
-  login page requires a single shared passphrase
-  (`ADMIN_ACCESS_PASSWORD`, checked server-side by
-  `/api/admin/verify-password`), shared by all admins rather than per-user
-  credentials. It starts a 90-day signed cookie session that the server
-  checks before any admin change (`lib/adminSession.ts`), so admin routes
-  can't be called directly without it; changing the password signs every
-  admin out. If that env var isn't set, no
-  one can sign in as an admin at all.
+- **Sign-in is moving to Google.** Each existing player connects a Google
+  account once, through a personal link from Admin > Players, and keeps their
+  picks, scores and votes. Until then they can still pick their name, and
+  admins still need the shared `ADMIN_ACCESS_PASSWORD`. After connecting, only
+  that Google account can sign in as them. The server works out who's asking
+  from a 90-day signed cookie (`lib/session.ts`), never from what the browser
+  says. The Google client ID and secret live in Supabase (Authentication >
+  Providers > Google), not in this app. Supabase's URL settings must allow
+  `<site>/api/auth/callback`.
 - **Advantages** are modeled as their own table
   (`survivor_advantages`) rather than a single field on `survivors`,
   specifically so a survivor can hold more than one at a time (e.g. an Idol
@@ -365,7 +363,8 @@ app/
   events/page.tsx            Episode Events (readable by all, logging admin-only)
   scoring/page.tsx             Scoring Guide (public; per-category inline edit + Add/remove advantage for admins)
   admin/page.tsx              Admin: Season Control (+ Season Setup) / Update Survivors / Assign Tribes
-  login/page.tsx                Simple name-based sign-in
+  login/page.tsx                Google sign-in, or by name until connected
+  connect/page.tsx               Personal link landing page
   api/
     seasons/                    Every season, newest first (Season Control's picker)
     seasons/current/              Current season (highest season number)
@@ -391,8 +390,10 @@ app/
     points/                              Per-episode points, by user or survivor
     standings/                            Season-to-date leaderboard (optional ?max_episode_number=
                                              to stop at the last watched episode)
-    users/                                  Name-based login
-    admin/verify-password/                    Shared admin passphrase check
+    users/                                  Players who still sign in by name
+    session/                                 Who's signed in; sign in by name/password; sign out
+    auth/google/, auth/callback/              Google sign-in, there and back
+    admin/player-links/                       Personal links for connecting Google
     admin/survivors-csv/                     Season Setup CSV upload
     admin/event-types/                        Scoring Guide's "add event type" (upserts on category+name)
     admin/event-types/[id]/                      Scoring Guide's inline point-value edit, and remove (soft-delete)

@@ -1,17 +1,31 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
+import { requireUser } from "@/lib/session";
 
 // GET /api/picks/all?episode_id=X -> every user's picks for that episode,
 // grouped by user, with enough survivor detail (photo included) to render
-// avatar chips. Powers the handicap-only "other players' picks" view on My
-// Picks — open read like the rest of the non-fairness-critical admin data,
-// gated client-side on users.is_handicap rather than server-side.
+// avatar chips. Until the episode locks, only admins and handicap players
+// can see these.
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
+  const { user, denied } = await requireUser(req);
+  if (denied) return denied;
+
   const episodeId = req.nextUrl.searchParams.get("episode_id");
   if (!episodeId) {
     return NextResponse.json({ error: "episode_id query param is required." }, { status: 400 });
+  }
+
+  if (!user.is_admin && !user.is_handicap) {
+    const { data: episode } = await supabaseAdmin
+      .from("episodes")
+      .select("locked")
+      .eq("id", episodeId)
+      .maybeSingle();
+    if (!episode?.locked) {
+      return NextResponse.json({ error: "Picks are hidden until they lock." }, { status: 403 });
+    }
   }
 
   const { data, error } = await supabaseAdmin

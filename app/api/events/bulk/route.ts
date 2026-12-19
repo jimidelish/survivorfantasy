@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
-import { requireAdmin } from "@/lib/adminSession";
+import { requireAdmin } from "@/lib/session";
 import { getTriggerAction } from "@/lib/eventTriggers";
 import { applyTrigger } from "@/lib/triggerEngine";
 import { lockPicksForEpisode } from "@/lib/lockPicks";
@@ -15,7 +15,7 @@ import { lockPicksForEpisode } from "@/lib/lockPicks";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
-  const denied = requireAdmin(req);
+  const denied = await requireAdmin(req);
   if (denied) return denied;
 
   const body = await req.json();

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
-import { requireAdmin } from "@/lib/adminSession";
+import { requireAdmin } from "@/lib/session";
 
 // Toggles winner_picks_locked for a season, from Admin > Season Control.
 // Once locked, POST /api/winner-pick rejects new/changed picks for it
@@ -8,7 +8,7 @@ import { requireAdmin } from "@/lib/adminSession";
 export const dynamic = "force-dynamic";
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
-  const denied = requireAdmin(req);
+  const denied = await requireAdmin(req);
   if (denied) return denied;
 
   const body = await req.json();

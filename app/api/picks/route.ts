@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
+import { requireUser } from "@/lib/session";
 import { MAX_MULTIPLIER_PER_SURVIVOR } from "@/lib/types";
 import { computeMultiplierBudget } from "@/lib/multiplierBudget";
 import { getWatchProgress } from "@/lib/watchProgress";
@@ -7,20 +8,18 @@ import { getWatchProgress } from "@/lib/watchProgress";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const userId = req.nextUrl.searchParams.get("user_id");
-  const episodeId = req.nextUrl.searchParams.get("episode_id");
+  const { user, denied } = await requireUser(req);
+  if (denied) return denied;
 
-  if (!userId || !episodeId) {
-    return NextResponse.json(
-      { error: "user_id and episode_id query params are required." },
-      { status: 400 }
-    );
+  const episodeId = req.nextUrl.searchParams.get("episode_id");
+  if (!episodeId) {
+    return NextResponse.json({ error: "episode_id query param is required." }, { status: 400 });
   }
 
   const { data, error } = await supabaseAdmin
     .from("picks")
     .select("id, user_id, episode_id, survivor_id, multiplier")
-    .eq("user_id", userId)
+    .eq("user_id", user.id)
     .eq("episode_id", episodeId);
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -28,15 +27,16 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const { user, denied } = await requireUser(req);
+  if (denied) return denied;
+
   const body = await req.json();
-  const { user_id, episode_id } = body;
+  const { episode_id } = body;
+  const user_id = user.id;
   const picks: { survivor_id: string; multiplier: number }[] = body.picks || [];
 
-  if (!user_id || !episode_id) {
-    return NextResponse.json(
-      { error: "user_id and episode_id are required." },
-      { status: 400 }
-    );
+  if (!episode_id) {
+    return NextResponse.json({ error: "episode_id is required." }, { status: 400 });
   }
 
   if (picks.length === 0) {

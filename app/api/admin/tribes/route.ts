@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
-import { requireAdmin } from "@/lib/adminSession";
+import { requireAdmin } from "@/lib/session";
 import { getCurrentSeason } from "@/lib/currentSeason";
 
 // Creates a new tribe for the current season, from Admin > Assign Tribes
@@ -9,7 +9,7 @@ import { getCurrentSeason } from "@/lib/currentSeason";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
-  const denied = requireAdmin(req);
+  const denied = await requireAdmin(req);
   if (denied) return denied;
 
   const body = await req.json();

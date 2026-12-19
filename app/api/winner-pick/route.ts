@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
+import { requireUser } from "@/lib/session";
 import { getCurrentSeason } from "@/lib/currentSeason";
 
 // A user's winner pick for the current season — one survivor, worth +1x
@@ -8,10 +9,8 @@ import { getCurrentSeason } from "@/lib/currentSeason";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const userId = req.nextUrl.searchParams.get("user_id");
-  if (!userId) {
-    return NextResponse.json({ error: "user_id query param is required." }, { status: 400 });
-  }
+  const { user, denied } = await requireUser(req);
+  if (denied) return denied;
 
   const season = await getCurrentSeason();
   if (!season) return NextResponse.json({ survivor_id: null, locked: false });
@@ -19,7 +18,7 @@ export async function GET(req: NextRequest) {
   const { data: pick } = await supabaseAdmin
     .from("winner_picks")
     .select("survivor_id")
-    .eq("user_id", userId)
+    .eq("user_id", user.id)
     .eq("season_id", season.id)
     .maybeSingle();
 
@@ -30,12 +29,12 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const body = await req.json();
-  const userId = body.user_id as string;
-  const survivorId = body.survivor_id as string;
+  const { user, denied } = await requireUser(req);
+  if (denied) return denied;
 
-  if (!userId || !survivorId) {
-    return NextResponse.json({ error: "user_id and survivor_id are required." }, { status: 400 });
+  const { survivor_id: survivorId } = await req.json();
+  if (!survivorId) {
+    return NextResponse.json({ error: "survivor_id is required." }, { status: 400 });
   }
 
   const season = await getCurrentSeason();
@@ -69,7 +68,7 @@ export async function POST(req: NextRequest) {
   const { data, error } = await supabaseAdmin
     .from("winner_picks")
     .upsert(
-      { user_id: userId, season_id: season.id, survivor_id: survivorId, updated_at: new Date().toISOString() },
+      { user_id: user.id, season_id: season.id, survivor_id: survivorId, updated_at: new Date().toISOString() },
       { onConflict: "user_id,season_id" }
     )
     .select("survivor_id")

@@ -28,8 +28,7 @@ create table if not exists seasons (
 
 -- ============================================================
 -- USERS
--- Simple name-based login, no password. is_admin is kept for a
--- future admin page but nothing currently checks it.
+-- Players and admins.
 -- ============================================================
 create table if not exists users (
   id uuid primary key default gen_random_uuid(),
@@ -40,8 +39,21 @@ create table if not exists users (
   -- card), before locking in their own. Toggled by hand via SQL, same as
   -- is_admin — no admin-page UI for it.
   is_handicap boolean not null default false,
+  -- The Supabase Auth user behind their Google account. Null until they
+  -- connect one; until then they sign in by name (lib/session.ts).
+  auth_user_id uuid unique,
   created_at timestamptz not null default now()
 );
+
+-- One unused personal link per player, for connecting Google. Only a hash of
+-- the link's token is kept. Deleted once used.
+create table if not exists player_links (
+  user_id uuid primary key references users(id) on delete cascade,
+  token_hash text not null unique,
+  created_at timestamptz not null default now()
+);
+
+alter table player_links enable row level security; -- server only
 
 -- ============================================================
 -- TRIBES

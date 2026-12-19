@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
-import { requireAdmin } from "@/lib/adminSession";
+import { requireAdmin } from "@/lib/session";
 import { TriggerEffect, getObtainEventFor } from "@/lib/eventTriggers";
 
 // Completes the "Advantage Given to/Used for Someone Else" trigger, which
@@ -12,7 +12,7 @@ import { TriggerEffect, getObtainEventFor } from "@/lib/eventTriggers";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
-  const denied = requireAdmin(req);
+  const denied = await requireAdmin(req);
   if (denied) return denied;
 
   const body = await req.json();

@@ -24,18 +24,22 @@ deployed on Vercel's free tier, connected to a GitHub repo for auto-deploy on pu
   `number` — every page uses this except Admin > Season Control, which has
   its own season picker (see below). Resolved server-side by
   `lib/currentSeason.ts`. Currently on **Season 51**.
-- **Auth stays name-only** (pick from a list, `localStorage`, no per-user
-  passwords) **except selecting an admin account**, which requires a single
-  shared passphrase (`ADMIN_ACCESS_PASSWORD` env var, checked server-side by
-  `POST /api/admin/verify-password`, prompted inline on the login page
-  before `localStorage` is set to that identity). One password unlocks every
-  admin account, and if the env var isn't set, nobody can sign in as an
-  admin at all. A correct password also sets a signed httpOnly cookie
-  (`lib/adminSession.ts`). **Every route handler that changes game data must
-  start with `requireAdmin(req)`**; the only open writes are players' own
-  (`picks`, `winner-pick`, `rule-votes`, `watched`, `users`) and sign-in itself. Those
-  still trust the `user_id` they're sent, until real sign-in exists.
-  `user.is_admin` in `localStorage` only decides what the UI shows.
+- **Sign-in** (`lib/session.ts`): a signed httpOnly cookie holds the user id
+  and how they proved it. `google` = the Google account connected to that
+  user (`users.auth_user_id`); `name` and `password` (shared
+  `ADMIN_ACCESS_PASSWORD`, admins only) are the old ways in and stop working
+  for a user the moment they connect Google. Supabase Auth is only used for
+  the Google handshake (`lib/googleAuth.ts`, `/api/auth/*`); the app never
+  uses Supabase's own sessions. Existing players connect through a one-time
+  personal link from Admin > Players (`player_links`, hash only, token after
+  the `#` in `/connect#...`). Once everyone has connected, the name/password
+  path in `POST /api/session` and the login page list can be deleted.
+  **Every route that changes shared data starts with
+  `await requireAdmin(req)`; every route that reads or writes one player's
+  data starts with `await requireUser(req)` and uses that user's id. Never
+  take a `user_id` from the request for this.** `localStorage` (and
+  `user.is_admin` in it) only decides what the UI shows; `NavBar` syncs it
+  with `GET /api/session` when the app opens.
 - **Multiplier budget** (`lib/multiplierBudget.ts`): every user gets a base of
   7 points to split across survivors each episode, +1 bonus for every full
   100 points they trailed the season point leader as of the *previous*
@@ -249,13 +253,12 @@ deployed on Vercel's free tier, connected to a GitHub repo for auto-deploy on pu
   history. `idx_one_host_per_season` is a partial unique index backstopping
   "at most one per season."
 
-- **Rules vote** (`/vote`, `rule_votes` table, `app/api/rule-votes`): one
-  changeable ballot per user, no closing date, deliberately not tied to a
-  season (creating Season 52 must not hide votes). Questions, suggested
-  point values and all validation/tally math live in `lib/ruleVote.ts`;
-  option ids are what's stored, so reword labels freely but never change an
-  id. Nothing is applied automatically — an admin makes the winning changes
-  by hand. `results` (everyone's ballots, with names) is withheld by the
+- **Rules vote** (`/vote`, `rule_votes` table, `app/api/rule-votes`): only
+  balance changes are still open. The other questions were settled on
+  2026-12-19 and show as "Decided" (`DECISIONS` in `lib/ruleVote.ts`); their
+  option ids stay in the file because saved ballots use them. One changeable
+  ballot per user, no closing date, not tied to a season. Nothing is applied
+  automatically. `results` (everyone's ballots, with names) is withheld by the
   API until that user has voted. Balance results are the median; votes from
   "Agree with all" count the same as typed ones but carry `group: true`, and
   admins (client-side gate) also see averages with and without them.

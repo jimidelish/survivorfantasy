@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
-import { requireAdmin } from "@/lib/adminSession";
+import { requireAdmin } from "@/lib/session";
 import { reverseTriggerEffect } from "@/lib/triggerEngine";
 import { lockPicksForEpisode } from "@/lib/lockPicks";
 
@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const denied = requireAdmin(req);
+  const denied = await requireAdmin(req);
   if (denied) return denied;
 
   const body = await req.json();
@@ -77,7 +77,7 @@ export async function POST(req: NextRequest) {
 // first, so undoing/clearing a trigger event fully rolls back what it
 // automatically changed (eliminated status, advantages, vote status).
 export async function DELETE(req: NextRequest) {
-  const denied = requireAdmin(req);
+  const denied = await requireAdmin(req);
   if (denied) return denied;
 
   const id = req.nextUrl.searchParams.get("id");
