@@ -2,7 +2,7 @@
 
 A multi-season fantasy draft league for Survivor. Each episode, players draft
 survivors and split a multiplier budget between them (base 7, plus a bonus for
-trailing the season leader), up to 3× on any one survivor. Points come from
+trailing the leader of their game), up to 3× on any one survivor. Points come from
 events logged during the episode against a fully configurable scoring table.
 
 Built with **Next.js** (App Router), **Supabase** (Postgres), **Recharts**, and
@@ -75,15 +75,15 @@ regardless of what's selected here.
 - **Lock/unlock** picks per episode. Logging an event for an episode also
   locks its picks automatically. You can unlock them here for a late
   picker, but the next event logged locks them again. Undoing or clearing
-  events doesn't unlock them.
+  events doesn't unlock them. Locking also gives automatic picks to anyone
+  who missed the deadline.
+- **Mark as finale** shrinks budgets for that episode. Do it before anyone
+  picks; picks over the new budget are trimmed when it locks.
 - **Delete** an episode entirely (behind a confirmation) — permanently
   removes its picks and events, reversing anything those events
   automatically changed (eliminated status, advantages, vote status) first.
-- View every user's submitted picks for any episode (survivor + multiplier),
-  read-only.
-- **Lock/Unlock winner picks** for the selected season — while locked, no
-  one can set or change their winner pick (enforced server-side, not just
-  hidden in the UI). Starts unlocked for every season.
+- View every user's submitted picks for any episode and game (survivor +
+  multiplier), read-only.
 
 At the bottom, **Season Setup** uploads a survivor roster CSV named
 **`survivors_s{season}.csv`** (e.g. `survivors_s51.csv`) — independent of
@@ -154,16 +154,34 @@ duplicate entry.
 
 ## 3. How the game works
 
+These are the rules from Season 52 on. Season 51 keeps the ones it was played
+under: a budget of 7 all season, no catch-up cap, no automatic picks, and one
+winner pick for the whole season worth +1× that survivor's points.
+
 ### Multiplier budget
 
-Every user starts each episode with a budget of **7** multiplier points to
-spread across their picks, with a **max of 3×** on any single survivor (so a
-minimum of 3 survivors picked, no maximum). On top of the base 7, a user gets
-**+1 bonus point for every full 100 points they trailed the season point
-leader** as of the *previous* episode. Episode 1 always has zero bonus (no
-prior standings to compare against). This is computed live by
+Every user starts each episode with a budget of multiplier points to spread
+across their picks, with a **max of 3×** on any single survivor. On top of
+that they get **+1 for every full 100 points they trailed the leader of their
+game** as of the *previous* episode:
+
+| | Budget | Most catch-up can add |
+|---|---|---|
+| More than 7 survivors left | 7 | No limit |
+| 7 or fewer left | 5 | +2 |
+| Finale | 4 | +1 |
+
+Episode 1 has no catch-up. This is computed live by
 `lib/multiplierBudget.ts` and enforced server-side in `POST /api/picks` — it's
 never stored, so it can't drift out of sync with actual standings.
+
+### Missing the deadline
+
+Picks lock when the first event is logged. Anyone without picks gets last
+week's again. Points on someone who's been voted out go to random survivors,
+and if the budget shrank, points come off their biggest picks. Each player has
+two **late passes** per season in each game: one lets you replace automatic
+picks once, before you mark the episode as watched.
 
 ### Scoring
 
@@ -184,24 +202,14 @@ materialized/stored points table to keep in sync.
 
 ### Winner pick
 
-Once per season, each user can pick one survivor as their bet on who wins
-— from My Picks, separate from the weekly per-episode picks above. It's
-worth **+1×** that survivor's points on top of whatever they're separately
-picked at that week, for **every episode of the season** — including ones
-before the winner pick was made, and ones after that survivor is
-eliminated. It doesn't touch the weekly multiplier budget at all. Freely
-changeable until an admin locks it for that season from Season Control
-(`seasons.winner_picks_locked`, enforced server-side). Can't be an already-
-eliminated survivor, or the host.
+Each week, pick who you think wins the season. Every week you were right is
+worth **2 points for each survivor left at the time** (up to 338 points over a
+season like 51). It's all added in the finale, so it never affects catch-up.
+Your pick carries over until you change it or they're voted out, and everyone
+in your game can see it once the episode locks. The host can't be picked.
 
-This bonus is deliberately kept as a **separate layer**, not folded into
-`user_episode_points`/`user_season_points` above — those two stay
-winner-pick-free on purpose (which is also what the weekly multiplier
-budget's trailing-leader bonus is computed from), so the feature can be
-compared against a "without it" baseline, or removed later, without
-losing history. `user_episode_points_with_winner_pick` /
-`user_season_points_with_winner_pick` add the bonus back in, and are what
-Scores and Home actually display as real standings.
+The bonus is a separate layer: `user_episode_points` leaves it out, and
+`user_episode_points_with_winner_pick`, which Scores and Home show, adds it.
 
 ### "I've watched it" (spoiler protection)
 
@@ -213,14 +221,15 @@ aired (its picks are locked or something has been logged), goes one
 episode at a time, and can be undone on Home. Making picks doesn't reveal
 anything, and missing an episode's picks doesn't block you. Once you've
 marked an episode watched you can't change its picks, even if an admin
-unlocks it. Signed-out visitors see Home and Scores unrestricted.
+unlocks it. Signed-out visitors only see scores by survivor.
 
 ---
 
 ## 4. Pages
 
 - **Home (`/`)** — deliberately spoiler-free: a welcome message and only
-  season-to-date standings. No per-episode breakdown, no survivor status.
+  your game's season-to-date standings and winner picks. No per-episode
+  breakdown.
   If you're signed in, standings only count episodes you've marked as
   watched, from the "This week" section at the top.
 - **My Picks (`/picks`)** — pick an episode, see your multiplier budget (with
@@ -237,14 +246,9 @@ unlocks it. Signed-out visitors see Home and Scores unrestricted.
   survivors — with no tribe, elimination, or vote status, since none of
   that applies to him.
 
-  A **Winner pick** card sits above the episode selector, separate from
-  the weekly picks below it since it's a season-long choice, not tied to
-  any one episode: pick one (non-eliminated, non-host) survivor as your
-  bet on who wins, freely changeable until an admin locks it from Season
-  Control. It's worth +1× that survivor's points every episode of the
-  season — on top of whatever you separately pick them at that week, and
-  continuing even after they're eliminated — without using any of your
-  weekly multiplier budget.
+  A **Winner pick** card sits above the episode selector, for this week's
+  guess at who wins the season. It doesn't use any of your budget. If you
+  missed the deadline, a note says so and offers a late pass.
 - **Scores (`/scores`)** — one page, toggle between a stacked bar chart of
   points **by player** or **by survivor**, each bar segmented by episode, plus
   a sorted totals list below. If you're signed in, any
@@ -341,6 +345,14 @@ unlocks it. Signed-out visitors see Home and Scores unrestricted.
   links close when Episode 1 locks; after that an admin adds people. Someone in
   several games switches between them in the header. A new season needs a new
   game for each group.
+- **Season 52 rules.** Budget 7, then 5 from 7 survivors left, then 4 in the
+  finale. Catch-up is +1 per 100 points behind, up to +2 from 7 left and +1 in
+  the finale. Winner picks are weekly: 2 points per survivor left for each
+  week you were right, added after the finale. Miss the deadline and you get
+  last week's picks, with random survivors replacing anyone voted out; two
+  late passes a season let you choose your own before you watch. Season 51
+  keeps its old rules. The numbers are in `lib/seasonRules.ts`.
+- **Mark the finale** in Admin > Season Control before anyone picks for it.
 - **Sign-in is moving to Google.** Each existing player connects a Google
   account once, through a personal link from Admin > Players, and keeps their
   picks, scores and votes. Until then they can still pick their name, and
@@ -412,11 +424,14 @@ app/
     admin/advantages/, admin/advantages/[id]/         Grant/mark-used/remove advantages
     admin/tribes/, admin/tribes/[id]/                   Add/rename/recolor/delete tribes
     admin/tribe-history/[id]/                             Delete a past tribe-history entry
-    admin/seasons/[id]/                                   Lock/unlock winner picks
 lib/
   supabaseAdmin.ts        Server-only Supabase client (service role key)
   currentSeason.ts          Resolves "current" = highest season number
-  multiplierBudget.ts         Computes base 7 + behind-leader bonus
+  seasonRules.ts              Budgets, caps and automatic pick rules, by season
+  multiplierBudget.ts         Computes a budget: base + catch-up bonus
+  autoPicks.ts                Fills in missed picks when an episode locks
+  latePasses.ts               Who can still use a late pass
+  games.ts                    Which game a request is about
   watchProgress.ts               How far a user has watched; useWatchProgress.ts is the client hook
   rewindSurvivors.ts             Survivors as they stood after an earlier episode
   csvFilenames.ts                Parses season number out of CSV filenames

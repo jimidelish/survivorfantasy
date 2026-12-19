@@ -167,6 +167,18 @@ export function getTriggerAction(category: string, name: string): TriggerAction 
   return null;
 }
 
+// Logging this is what decides the season: the weekly_winner_points view in
+// sql/schema.sql looks it up by this exact category and name.
+export const WINNER_EVENT = { category: "Game Event", name: "Finale - Wins the Game" };
+
+// Events the app depends on by name, so they can't be renamed or removed.
+export function isProtectedEvent(category: string, name: string): boolean {
+  return (
+    getTriggerAction(category, name) !== null ||
+    (category === WINNER_EVENT.category && name === WINNER_EVENT.name)
+  );
+}
+
 // The "Obtains" trigger event that grants a given advantage type, if one
 // exists (Beware Advantage and Shot in the Dark are granted other ways, not
 // via a standalone "obtains" trigger, so this returns null for those). Used

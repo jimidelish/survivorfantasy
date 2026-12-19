@@ -11,9 +11,14 @@ import WatchButton from "@/components/WatchButton";
 interface WinnerPickRow {
   user_id: string;
   user_name: string;
-  survivor_id: string;
   survivor_name: string;
   photo_url: string | null;
+}
+
+interface WinnerPicks {
+  weekly: boolean;
+  episode_number: number | null; // null for season-long picks
+  picks: WinnerPickRow[];
 }
 
 export default function HomePage() {
@@ -21,9 +26,7 @@ export default function HomePage() {
   const [rows, setRows] = useState<LeaderboardRow[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const [winnerPicksRevealed, setWinnerPicksRevealed] = useState(false);
-  const [winnerPicks, setWinnerPicks] = useState<WinnerPickRow[] | null>(null);
-  const [winnerPicksLoading, setWinnerPicksLoading] = useState(false);
+  const [winnerPicks, setWinnerPicks] = useState<WinnerPicks | null>(null);
 
   // Standings belong to a game, so signed-out visitors are asked to sign in.
   // Standings wait until we know how far they've
@@ -63,19 +66,11 @@ export default function HomePage() {
       .then(setRows)
       .catch(() => setRows([]))
       .finally(() => setLoading(false));
+    fetch("/api/winner-pick/all")
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setWinnerPicks)
+      .catch(() => {});
   }, [gameId, watchedThrough]);
-
-  function toggleWinnerPicks() {
-    const next = !winnerPicksRevealed;
-    setWinnerPicksRevealed(next);
-    if (next && winnerPicks === null) {
-      setWinnerPicksLoading(true);
-      fetch("/api/winner-pick/all")
-        .then((r) => r.json())
-        .then(setWinnerPicks)
-        .finally(() => setWinnerPicksLoading(false));
-    }
-  }
 
   return (
     <div>
@@ -86,7 +81,7 @@ export default function HomePage() {
         Outwit, outplay, out-draft.
       </h1>
       <p className="mt-4 max-w-lg text-muted">
-        This is the spoiler-free landing page — just season standings, nothing about who
+        This is the spoiler-free landing page — season standings and winner picks, nothing about who
         scored what this week. Head to Scores for the full episode-by-episode breakdown.
       </p>
 
@@ -181,52 +176,41 @@ export default function HomePage() {
             )}
           </div>
 
-          <div className="mt-12">
-            <div className="flex items-center justify-between gap-4">
+          {winnerPicks && (
+            <div className="mt-12">
               <h2 className="font-display text-2xl font-semibold">Winner picks</h2>
-              {season?.winner_picks_locked && (
-                <button
-                  type="button"
-                  onClick={toggleWinnerPicks}
-                  className="shrink-0 rounded-full border border-gold/50 px-4 py-1.5 text-xs text-gold hover:bg-gold/10"
-                >
-                  {winnerPicksRevealed ? "Hide" : "Show"} winner picks
-                </button>
+              {winnerPicks.episode_number && (
+                <p className="mt-1 text-sm text-muted">Episode {winnerPicks.episode_number}</p>
+              )}
+              <div className="mt-4 rope-divider" />
+              {winnerPicks.picks.length === 0 ? (
+                <p className="mt-6 text-sm text-muted">
+                  {winnerPicks.weekly
+                    ? "Everyone's picks show up here once the episode locks."
+                    : "No one has made a winner pick."}
+                </p>
+              ) : (
+                <ul className="mt-6 grid gap-3 sm:grid-cols-2">
+                  {winnerPicks.picks.map((p) => (
+                    <li
+                      key={p.user_id}
+                      className="flex items-center gap-3 rounded-md border border-surface2 bg-surface px-4 py-3"
+                    >
+                      <SurvivorAvatar
+                        name={p.survivor_name}
+                        photoUrl={p.photo_url}
+                        className="h-12 w-12"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-parchment">{p.user_name}</p>
+                        <p className="truncate font-display text-lg text-gold">{p.survivor_name}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
               )}
             </div>
-            <div className="mt-4 rope-divider" />
-
-            {!season?.winner_picks_locked ? (
-              <p className="mt-6 text-sm text-muted">
-                Winner picks haven&apos;t been locked in yet — they&apos;ll be revealed here once the
-                admin locks them.
-              </p>
-            ) : !winnerPicksRevealed ? (
-              <p className="mt-6 text-sm text-muted">
-                Who everyone&apos;s betting on to take the season — hidden by default so it doesn&apos;t
-                spoil anyone&apos;s strategy. Click above to reveal.
-              </p>
-            ) : winnerPicksLoading ? (
-              <p className="mt-6 text-sm text-muted">Loading winner picks…</p>
-            ) : !winnerPicks || winnerPicks.length === 0 ? (
-              <p className="mt-6 text-sm text-muted">No one has locked in a winner pick yet.</p>
-            ) : (
-              <ul className="mt-6 grid gap-3 sm:grid-cols-2">
-                {winnerPicks.map((p) => (
-                  <li
-                    key={p.user_id}
-                    className="flex items-center gap-3 rounded-md border border-surface2 bg-surface px-4 py-3"
-                  >
-                    <SurvivorAvatar name={p.survivor_name} photoUrl={p.photo_url} className="h-12 w-12" />
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-parchment">{p.user_name}</p>
-                      <p className="truncate font-display text-lg text-gold">{p.survivor_name}</p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+          )}
         </>
       )}
     </div>

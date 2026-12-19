@@ -26,11 +26,6 @@ export interface Season {
   winner_picks_locked: boolean;
 }
 
-export interface WinnerPick {
-  survivor_id: string | null;
-  locked: boolean;
-}
-
 // The 9 advantage types that have existed since day one. Admins can add
 // more at runtime via the Scoring Guide's "Add advantage" button (see
 // app/api/admin/advantage-types/route.ts) — those aren't listed here, so
@@ -116,6 +111,7 @@ export interface Episode {
   air_date: string | null;
   locked: boolean;
   is_current: boolean;
+  is_finale: boolean;
 }
 
 // See lib/watchProgress.ts.

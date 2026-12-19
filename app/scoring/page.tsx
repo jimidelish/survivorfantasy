@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { AppUser, EventType, LOCAL_STORAGE_KEY } from "@/lib/types";
-import { getTriggerAction } from "@/lib/eventTriggers";
+import { isProtectedEvent } from "@/lib/eventTriggers";
 
 interface NewTypeDraft {
   tempId: string;
@@ -292,7 +292,7 @@ export default function ScoringPage() {
                     onChangeName={setPendingName}
                     onToggleRemove={editing ? () => toggleRemoval(t.id) : undefined}
                     pendingRemoval={pendingRemovals.has(t.id)}
-                    isProtected={!!getTriggerAction(t.category, t.name)}
+                    isProtected={isProtectedEvent(t.category, t.name)}
                   />
                 ))}
                 {newDrafts.map((d) => (

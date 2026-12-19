@@ -18,10 +18,7 @@ create table if not exists seasons (
   id uuid primary key default gen_random_uuid(),
   number integer not null unique,
   name text,
-  -- Toggled from Admin > Season Control. While true, POST /api/winner-pick
-  -- rejects new/changed winner picks for this season server-side (same
-  -- enforcement style as episodes.locked on POST /api/picks) — not just a
-  -- client-side admin-UI gate.
+  -- Only meant something for Season 51's season-long winner picks. Unused now.
   winner_picks_locked boolean not null default false,
   created_at timestamptz not null default now()
 );
@@ -165,6 +162,7 @@ create table if not exists episodes (
   air_date timestamptz,
   locked boolean not null default false,
   is_current boolean not null default false, -- the one episode users draft/log events for by default
+  is_finale boolean not null default false, -- smaller budgets (lib/seasonRules.ts); set before picks open
   created_at timestamptz not null default now(),
   unique (season_id, number)
 );
@@ -176,6 +174,9 @@ create index if not exists idx_episodes_season on episodes(season_id);
 -- but this index is a hard backstop against ever having two.
 create unique index if not exists idx_episodes_one_active_per_season
   on episodes(season_id) where is_current;
+
+create unique index if not exists idx_episodes_one_finale_per_season
+  on episodes(season_id) where is_finale;
 
 -- ============================================================
 -- EVENT TYPES
@@ -258,7 +259,7 @@ alter table game_members enable row level security;
 -- One row per (game, user, episode, survivor). Multiplier is 1-3.
 -- The app enforces (server-side) that the multipliers a user assigns
 -- for a given episode sum to exactly their budget for that episode
--- (base 7, +1 per full 100 points they trailed the leader after the
+-- (see lib/seasonRules.ts and lib/multiplierBudget.ts; it depends on the
 -- previous episode) — that logic lives in the API, not the database,
 -- since it depends on computing standings as of the previous episode.
 -- ============================================================
@@ -269,6 +270,7 @@ create table if not exists picks (
   episode_id uuid not null references episodes(id) on delete cascade,
   survivor_id uuid not null references survivors(id) on delete cascade,
   multiplier integer not null check (multiplier >= 1 and multiplier <= 3),
+  is_auto boolean not null default false, -- made by lib/autoPicks.ts after a missed deadline
   created_at timestamptz not null default now(),
   unique (game_id, user_id, episode_id, survivor_id)
 );
@@ -276,7 +278,8 @@ create table if not exists picks (
 create index if not exists idx_picks_user_episode on picks(user_id, episode_id);
 
 -- ============================================================
--- WINNER PICKS
+-- WINNER PICKS (SEASON 51 ONLY)
+-- Since Season 52, winner picks are weekly: see WEEKLY WINNER PICKS below.
 -- One survivor per (game, user) — a season-long bet, not tied to any
 -- episode's weekly picks/budget. Worth +1x that survivor's points on top
 -- of whatever the user separately picks them at each week (stacks, doesn't
@@ -297,6 +300,34 @@ create table if not exists winner_picks (
 );
 
 create index if not exists idx_winner_picks_season on winner_picks(season_id);
+
+-- ============================================================
+-- WEEKLY WINNER PICKS
+-- Who each player thinks wins the season, picked again each episode. If
+-- unchanged, the last one is copied forward when the episode locks, as long
+-- as that survivor is still in. Scored by weekly_winner_points below.
+-- ============================================================
+create table if not exists weekly_winner_picks (
+  game_id uuid not null references games(id) on delete cascade,
+  user_id uuid not null references users(id) on delete cascade,
+  episode_id uuid not null references episodes(id) on delete cascade,
+  survivor_id uuid not null references survivors(id) on delete cascade,
+  updated_at timestamptz not null default now(),
+  primary key (game_id, user_id, episode_id)
+);
+
+alter table weekly_winner_picks enable row level security; -- server only
+
+-- One row per late pass used (lib/latePasses.ts). Two per player per game.
+create table if not exists late_passes (
+  game_id uuid not null references games(id) on delete cascade,
+  user_id uuid not null references users(id) on delete cascade,
+  episode_id uuid not null references episodes(id) on delete cascade,
+  used_at timestamptz not null default now(),
+  primary key (game_id, user_id, episode_id)
+);
+
+alter table late_passes enable row level security; -- server only
 
 -- ============================================================
 -- WATCH PROGRESS
@@ -359,12 +390,8 @@ from events e
 group by e.episode_id, e.survivor_id;
 
 -- Total points each user scored in each episode from their weekly picks
--- ONLY — deliberately does NOT include the winner-pick bonus, so the
--- multiplier budget's trailing-leader calculation (lib/multiplierBudget.ts)
--- stays unaffected by that separate, still-being-balanced feature, and so
--- this number stays queryable on its own as a "without winner pick"
--- baseline for as long as that's useful. See user_episode_points_with_
--- winner_pick below for the total actually shown as real standings.
+-- ONLY, without any winner-pick points. Scores can show this as a comparison;
+-- user_episode_points_with_winner_pick below is the real total.
 create or replace view user_episode_points with (security_invoker = on) as
 select p.user_id, p.episode_id, sum(coalesce(sep.points, 0) * p.multiplier) as points, p.game_id
 from picks p
@@ -372,7 +399,7 @@ left join survivor_episode_points sep
   on sep.episode_id = p.episode_id and sep.survivor_id = p.survivor_id
 group by p.user_id, p.episode_id, p.game_id;
 
--- Just the winner-pick bonus component, isolated: a user's winner pick's
+-- Season 51's winner-pick bonus, isolated: a user's winner pick's
 -- survivor's points that episode (flat x1), for every episode of that
 -- pick's season — even one where they didn't separately pick that
 -- survivor at all, and even after the survivor is eliminated.
@@ -383,20 +410,61 @@ join episodes e on e.season_id = wp.season_id
 left join survivor_episode_points sep
   on sep.episode_id = e.id and sep.survivor_id = wp.survivor_id;
 
--- The "real" per-episode total: weekly-picks points plus the winner-pick
--- bonus. A full outer join because either side can have a row the other
--- lacks (e.g. a winner pick with no matching weekly pick that episode).
--- This — not the plain user_episode_points above — is what Scores and
--- Home standings actually display.
-create or replace view user_episode_points_with_winner_pick with (security_invoker = on) as
+-- Everyone who is out, and the episode it happened in. Null = an admin marked
+-- them out by hand, with no event to say when.
+create or replace view survivor_exits with (security_invoker = on) as
 select
-  coalesce(uep.user_id, wpp.user_id) as user_id,
-  coalesce(uep.episode_id, wpp.episode_id) as episode_id,
-  coalesce(uep.points, 0) + coalesce(wpp.points, 0) as points,
-  coalesce(uep.game_id, wpp.game_id) as game_id
-from user_episode_points uep
-full outer join winner_pick_episode_points wpp
-  on uep.user_id = wpp.user_id and uep.episode_id = wpp.episode_id and uep.game_id = wpp.game_id;
+  s.id as survivor_id,
+  s.season_id,
+  (select max(ep.number)
+   from events ev join episodes ep on ep.id = ev.episode_id
+   where ev.survivor_id = s.id and ev.trigger_effect->>'kind' = 'set_eliminated') as episode_number
+from survivors s
+where s.eliminated and not s.is_host;
+
+-- How many survivors were still in going into each episode (not the host).
+create or replace view episode_survivors_left with (security_invoker = on) as
+select e.id as episode_id, count(s.id)::int as survivors_left
+from episodes e
+left join survivors s on s.season_id = e.season_id and not s.is_host
+  and not exists (
+    select 1 from survivor_exits x
+    where x.survivor_id = s.id and (x.episode_number is null or x.episode_number < e.number)
+  )
+group by e.id;
+
+-- Weekly winner picks that turned out right: 2 points per survivor left that
+-- week, all added in the episode where the win is logged. So they stay out of
+-- the catch-up bonus, and stay hidden until a viewer has watched the finale.
+-- Looks the winner up by event name, which lib/eventTriggers.ts protects.
+create or replace view weekly_winner_points with (security_invoker = on) as
+select wwp.user_id, won.episode_id, sum(2 * esl.survivors_left) as points, wwp.game_id
+from (
+  select distinct on (ep.season_id) ep.season_id, ev.episode_id, ev.survivor_id
+  from events ev
+  join event_types et on et.id = ev.event_type_id
+  join episodes ep on ep.id = ev.episode_id
+  where et.category = 'Game Event' and et.name = 'Finale - Wins the Game'
+  order by ep.season_id, ev.created_at desc
+) won
+join episodes pe on pe.season_id = won.season_id
+join weekly_winner_picks wwp on wwp.episode_id = pe.id and wwp.survivor_id = won.survivor_id
+join episode_survivors_left esl on esl.episode_id = pe.id
+group by wwp.user_id, won.episode_id, wwp.game_id;
+
+-- The "real" per-episode total: weekly-picks points plus winner-pick points,
+-- season-long (Season 51) or weekly (since). This, not the plain
+-- user_episode_points above, is what Scores and Home display.
+create or replace view user_episode_points_with_winner_pick with (security_invoker = on) as
+select user_id, episode_id, sum(points) as points, game_id
+from (
+  select user_id, episode_id, points, game_id from user_episode_points
+  union all
+  select user_id, episode_id, points, game_id from winner_pick_episode_points
+  union all
+  select user_id, episode_id, points, game_id from weekly_winner_points
+) parts
+group by user_id, episode_id, game_id;
 
 -- Season-to-date totals per user, weekly picks only — feeds the
 -- multiplier budget's "behind the leader" bonus, and doubles as the

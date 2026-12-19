@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
 import { requireAdmin } from "@/lib/session";
-import { getTriggerAction } from "@/lib/eventTriggers";
+import { isProtectedEvent } from "@/lib/eventTriggers";
 
 // Inline point-value and/or name edit from the Scoring Guide page — a
 // quick single-row balance/label change. See POST /api/admin/event-types
@@ -39,7 +39,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     }
     // The trigger engine looks these up by exact (category, name) — a
     // rename would silently detach it from elimination/advantage logic.
-    if (getTriggerAction(existing.category, existing.name)) {
+    if (isProtectedEvent(existing.category, existing.name)) {
       return NextResponse.json(
         { error: "This event type powers built-in game logic and can't be renamed." },
         { status: 400 }
@@ -84,7 +84,7 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
     return NextResponse.json({ error: "Event type not found." }, { status: 404 });
   }
 
-  if (getTriggerAction(existing.category, existing.name)) {
+  if (isProtectedEvent(existing.category, existing.name)) {
     return NextResponse.json(
       { error: "This event type powers built-in game logic and can't be removed." },
       { status: 400 }

@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
 
   const { data, error } = await supabaseAdmin
     .from("episodes")
-    .select("id, season_id, number, title, air_date, locked, is_current")
+    .select("id, season_id, number, title, air_date, locked, is_current, is_finale")
     .eq("season_id", season.id)
     .order("number", { ascending: true });
 
@@ -45,7 +45,7 @@ export async function POST(req: NextRequest) {
   const { data, error } = await supabaseAdmin
     .from("episodes")
     .insert({ season_id: season.id, number, title, air_date })
-    .select("id, season_id, number, title, air_date, locked, is_current")
+    .select("id, season_id, number, title, air_date, locked, is_current, is_finale")
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });

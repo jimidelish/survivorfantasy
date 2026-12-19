@@ -23,6 +23,14 @@ interface Budget {
   leaderPoints: number;
   userPoints: number;
   previousEpisodeNumber: number | null;
+  latePassesLeft: number;
+  canUseLatePass: boolean;
+}
+
+interface WinnerPick {
+  weekly: boolean; // false = Season 51's season-long pick
+  survivor_id: string | null;
+  points?: number | null; // what this week's pick is worth if it's right
 }
 
 interface SurvivorStatsResponse {
@@ -50,11 +58,16 @@ export default function PicksPage() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const [winnerPickSurvivorId, setWinnerPickSurvivorId] = useState<string | null>(null);
+  const [winnerPick, setWinnerPick] = useState<WinnerPick | null>(null);
   const [winnerPickDraft, setWinnerPickDraft] = useState<string>("");
-  const [winnerPicksLocked, setWinnerPicksLocked] = useState(false);
   const [savingWinnerPick, setSavingWinnerPick] = useState(false);
   const [winnerPickError, setWinnerPickError] = useState<string | null>(null);
+  const winnerPickSurvivorId = winnerPick?.survivor_id ?? null;
+
+  // These picks were made for this player because they missed the deadline.
+  const [autoPicked, setAutoPicked] = useState(false);
+  // Replacing them with a late pass: editing is open until they save.
+  const [lateMode, setLateMode] = useState(false);
 
   const [sortBy, setSortBy] = useState<"alphabetical" | "average" | "total">("alphabetical");
 
@@ -97,15 +110,21 @@ export default function PicksPage() {
   }, [router]);
 
   useEffect(() => {
-    if (!game) return;
-    fetch("/api/winner-pick")
-      .then((r) => r.json())
-      .then((data) => {
-        setWinnerPickSurvivorId(data.survivor_id || null);
-        setWinnerPickDraft(data.survivor_id || "");
-        setWinnerPicksLocked(!!data.locked);
-      });
-  }, [game]);
+    if (!game || !episodeId) return;
+    let stale = false;
+    setWinnerPickError(null);
+    fetch(`/api/winner-pick?episode_id=${episodeId}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((data: WinnerPick) => {
+        if (stale) return;
+        setWinnerPick(data);
+        setWinnerPickDraft(data.survivor_id ?? "");
+      })
+      .catch(() => !stale && setWinnerPickError("Couldn't load your winner pick."));
+    return () => {
+      stale = true;
+    };
+  }, [game, episodeId]);
 
   async function saveWinnerPick() {
     if (!user || !winnerPickDraft) return;
@@ -114,7 +133,7 @@ export default function PicksPage() {
     const res = await fetch("/api/winner-pick", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ survivor_id: winnerPickDraft }),
+      body: JSON.stringify({ episode_id: episodeId, survivor_id: winnerPickDraft }),
     });
     const data = await res.json();
     setSavingWinnerPick(false);
@@ -122,7 +141,7 @@ export default function PicksPage() {
       setWinnerPickError(data.error || "Something went wrong.");
       return;
     }
-    setWinnerPickSurvivorId(data.survivor_id);
+    setWinnerPick((prev) => prev && { ...prev, survivor_id: data.survivor_id });
   }
 
   useEffect(() => {
@@ -155,17 +174,24 @@ export default function PicksPage() {
 
   useEffect(() => {
     if (!game || !episodeId) return;
+    let stale = false;
+    setLateMode(false);
     fetch(`/api/picks?episode_id=${episodeId}`)
       .then((r) => r.json())
-      .then((data) => {
+      .then((data: { survivor_id: string; multiplier: number; is_auto: boolean }[]) => {
+        if (stale) return;
         const next: Record<string, number> = {};
         for (const p of data) next[p.survivor_id] = p.multiplier;
         setPicks(next);
         setSavedPicks(next);
+        setAutoPicked(data.some((p) => p.is_auto));
       });
     fetch(`/api/picks/budget?episode_id=${episodeId}`)
       .then((r) => r.json())
-      .then(setBudget);
+      .then((data) => !stale && setBudget(data));
+    return () => {
+      stale = true;
+    };
   }, [game, episodeId]);
 
   // Handicap-only: lets a struggling player see everyone else's picks for
@@ -182,6 +208,7 @@ export default function PicksPage() {
   }, [game, episodeId]);
 
   const picksLocked =
+    !lateMode &&
     !!currentEpisode &&
     (currentEpisode.locked || currentEpisode.number <= (watch.progress?.watchedThrough ?? 0));
 
@@ -240,19 +267,15 @@ export default function PicksPage() {
     return arr;
   }, [survivors, survivorStats, sortBy]);
 
-  // New winner-pick selections exclude eliminated/host survivors, but an
-  // *existing* pick must stay selectable even after they're eliminated —
-  // the pick itself stays valid and keeps scoring, only new choices are
-  // restricted.
-  const winnerPickOptions = useMemo(() => {
-    const eligible = survivors.filter((s) => !s.eliminated && !s.is_host);
-    const current = survivors.find((s) => s.id === winnerPickSurvivorId);
-    if (current && !eligible.some((s) => s.id === current.id)) {
-      return [current, ...eligible];
-    }
-    return eligible;
-  }, [survivors, winnerPickSurvivorId]);
+  const winnerPickOptions = useMemo(
+    () =>
+      survivors.filter(
+        (s) => (!s.eliminated && !s.is_host) || s.id === winnerPickSurvivorId
+      ),
+    [survivors, winnerPickSurvivorId]
+  );
 
+  const winnerPickLocked = !winnerPick?.weekly || picksLocked;
   const winnerPickSurvivor = survivors.find((s) => s.id === winnerPickSurvivorId);
   const winnerPickDraftSurvivor = survivors.find((s) => s.id === winnerPickDraft);
 
@@ -304,6 +327,11 @@ export default function PicksPage() {
 
   async function submit() {
     if (!user) return;
+    if (
+      lateMode &&
+      !window.confirm("Use a late pass to save these picks? You can't change them again after this.")
+    )
+      return;
     setSaving(true);
     setMessage(null);
     setError(null);
@@ -313,6 +341,7 @@ export default function PicksPage() {
         survivor_id,
         multiplier,
       })),
+      ...(lateMode ? { late_pass: true, winner_survivor_id: winnerPickDraft || null } : {}),
     };
     const res = await fetch("/api/picks", {
       method: "POST",
@@ -327,6 +356,14 @@ export default function PicksPage() {
     }
     setMessage("Picks saved.");
     setSavedPicks(picks);
+    setAutoPicked(false);
+    if (lateMode) {
+      setLateMode(false);
+      setWinnerPick((prev) => prev && { ...prev, survivor_id: winnerPickDraft || prev.survivor_id });
+      setBudget(
+        (prev) => prev && { ...prev, canUseLatePass: false, latePassesLeft: prev.latePassesLeft - 1 }
+      );
+    }
   }
 
   if (loading || !survivorsLoaded) return <p className="text-sm text-muted">Loading roster…</p>;
@@ -357,16 +394,24 @@ export default function PicksPage() {
       <div className="mt-6 rounded-md border border-surface2 bg-surface px-5 py-4">
         <div className="flex items-center justify-between">
           <span className="font-display text-lg">Winner pick</span>
-          {winnerPicksLocked && (
+          {winnerPickLocked && (
             <span className="rounded-full bg-rust/20 px-3 py-1 text-xs text-rust">Locked</span>
           )}
         </div>
         <p className="mt-1 text-xs text-muted">
-          One survivor for the whole season — worth +1× their points every episode on top of
-          your weekly picks, even after they're eliminated. Doesn&apos;t use any of your weekly
-          budget.
+          {winnerPick?.weekly ? (
+            <>
+              Who do you think wins the whole season? If you&apos;re right, this week&apos;s pick is
+              worth{" "}
+              {winnerPick.points ? `${winnerPick.points} points` : "2 points for every survivor left"},
+              added after the finale. Your pick carries over each week until you change it or
+              they&apos;re voted out.
+            </>
+          ) : (
+            "One survivor for the whole season, worth +1× their points every episode on top of your weekly picks."
+          )}
         </p>
-        {winnerPicksLocked ? (
+        {winnerPickLocked ? (
           <div className="mt-3 flex items-center gap-3">
             {winnerPickSurvivor && (
               <SurvivorAvatar
@@ -376,7 +421,7 @@ export default function PicksPage() {
               />
             )}
             <p className="text-sm text-parchment">
-              {winnerPickSurvivor?.name || "You didn't lock one in."}
+              {winnerPickSurvivor?.name || "No pick this week."}
             </p>
           </div>
         ) : (
@@ -401,7 +446,9 @@ export default function PicksPage() {
                 </option>
               ))}
             </select>
-            {winnerPickDraft && winnerPickDraft !== (winnerPickSurvivorId || "") && (
+            {lateMode ? (
+              <span className="text-xs text-muted">Saves with your picks.</span>
+            ) : winnerPickDraft && winnerPickDraft !== (winnerPickSurvivorId || "") ? (
               <button
                 type="button"
                 onClick={saveWinnerPick}
@@ -410,7 +457,7 @@ export default function PicksPage() {
               >
                 {savingWinnerPick ? "Saving…" : "Save"}
               </button>
-            )}
+            ) : null}
           </div>
         )}
         {winnerPickError && <p className="mt-2 text-sm text-rust">{winnerPickError}</p>}
@@ -420,7 +467,7 @@ export default function PicksPage() {
         <select
           value={episodeId}
           onChange={(e) => setEpisodeId(e.target.value)}
-          className="rounded-md border border-surface2 bg-surface px-3 py-2 text-sm"
+          className="max-w-full rounded-md border border-surface2 bg-surface px-3 py-2 text-sm"
         >
           {episodes.map((ep) => (
             <option key={ep.id} value={ep.id}>
@@ -450,6 +497,34 @@ export default function PicksPage() {
           </button>
         </div>
       </div>
+
+      {autoPicked && (
+        <div className="mt-6 rounded-md border border-gold/30 bg-surface px-5 py-4">
+          <p className="text-sm">
+            You missed the deadline, so these picks were made for you: last week&apos;s, with random
+            survivors in place of anyone voted out.
+          </p>
+          {lateMode ? (
+            <p className="mt-2 text-sm text-gold">
+              Change your picks below, then save. Saving uses one late pass.
+            </p>
+          ) : budget?.canUseLatePass ? (
+            <button
+              type="button"
+              onClick={() => setLateMode(true)}
+              className="mt-3 rounded-full border border-gold/50 px-4 py-1.5 text-sm text-gold hover:bg-gold/10"
+            >
+              Use a late pass ({budget.latePassesLeft} left)
+            </button>
+          ) : (
+            <p className="mt-2 text-xs text-muted">
+              {budget?.latePassesLeft === 0
+                ? "You've used both late passes this season."
+                : "Late passes only work before you mark the episode as watched."}
+            </p>
+          )}
+        </div>
+      )}
 
       {currentEpisode && watch.progress?.nextEpisode && watch.progress.nextEpisode < currentEpisode.number && (
         <div className="mt-6 flex flex-wrap items-center gap-4 rounded-md border border-gold/30 bg-surface px-5 py-4">
@@ -655,7 +730,7 @@ export default function PicksPage() {
                       </div>
                       {s.id === winnerPickSurvivorId && (
                         <span className="whitespace-nowrap text-[10px] text-gold">
-                          Winner pick! (+1)
+                          Winner pick{winnerPick?.weekly ? "" : " (+1)"}
                         </span>
                       )}
                     </div>

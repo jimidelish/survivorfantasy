@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
 import { requireGame } from "@/lib/games";
+import { getLatePassStatus } from "@/lib/latePasses";
 import { MAX_MULTIPLIER_PER_SURVIVOR } from "@/lib/types";
 import { computeMultiplierBudget } from "@/lib/multiplierBudget";
 import { getWatchProgress } from "@/lib/watchProgress";
@@ -18,7 +19,7 @@ export async function GET(req: NextRequest) {
 
   const { data, error } = await supabaseAdmin
     .from("picks")
-    .select("id, user_id, episode_id, survivor_id, multiplier")
+    .select("id, user_id, episode_id, survivor_id, multiplier, is_auto")
     .eq("game_id", game.id)
     .eq("user_id", user.id)
     .eq("episode_id", episodeId);
@@ -28,11 +29,13 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const { user, game, denied } = await requireGame(req);
+  const { user, game, season, denied } = await requireGame(req);
   if (denied) return denied;
 
   const body = await req.json();
   const { episode_id } = body;
+  // After the deadline, with a late pass. May also change the winner pick.
+  const useLatePass = body.late_pass === true;
   const user_id = user.id;
   const picks: { survivor_id: string; multiplier: number }[] = body.picks || [];
 
@@ -70,7 +73,12 @@ export async function POST(req: NextRequest) {
   if (episodeError || !episode) {
     return NextResponse.json({ error: "Episode not found." }, { status: 404 });
   }
-  if (episode.locked) {
+  if (useLatePass) {
+    const { canUseLatePass } = await getLatePassStatus(season, game.id, user_id, episode_id);
+    if (!canUseLatePass) {
+      return NextResponse.json({ error: "You can't use a late pass here." }, { status: 403 });
+    }
+  } else if (episode.locked) {
     return NextResponse.json(
       { error: "Picks are locked for this episode." },
       { status: 403 }
@@ -98,6 +106,37 @@ export async function POST(req: NextRequest) {
       },
       { status: 400 }
     );
+  }
+
+  const winnerId = useLatePass && body.winner_survivor_id ? String(body.winner_survivor_id) : null;
+  const ids = winnerId ? [...survivorIds, winnerId] : survivorIds;
+  const { data: cast } = await supabaseAdmin
+    .from("survivors")
+    .select("id, is_host")
+    .eq("season_id", season.id)
+    .in("id", ids);
+  const known = new Map((cast || []).map((c) => [c.id, c.is_host]));
+  if (ids.some((id) => !known.has(id)) || (winnerId && known.get(winnerId))) {
+    return NextResponse.json({ error: "Pick survivors from this season." }, { status: 400 });
+  }
+
+  if (useLatePass) {
+    // Spent before saving. The primary key stops one pass counting twice.
+    const { error: passError } = await supabaseAdmin
+      .from("late_passes")
+      .insert({ game_id: game.id, user_id, episode_id });
+    if (passError) {
+      return NextResponse.json({ error: "That late pass didn't go through." }, { status: 409 });
+    }
+    if (winnerId) {
+      const { error: winnerError } = await supabaseAdmin
+        .from("weekly_winner_picks")
+        .upsert(
+          { game_id: game.id, user_id, episode_id, survivor_id: winnerId },
+          { onConflict: "game_id,user_id,episode_id" }
+        );
+      if (winnerError) return NextResponse.json({ error: winnerError.message }, { status: 500 });
+    }
   }
 
   const { error: deleteError } = await supabaseAdmin

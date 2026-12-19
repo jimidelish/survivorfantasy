@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
 import { requireAdmin } from "@/lib/session";
 import { reverseTriggerEffect } from "@/lib/triggerEngine";
+import { lockPicksForEpisode } from "@/lib/lockPicks";
 
 export const dynamic = "force-dynamic";
 
@@ -32,18 +33,29 @@ export async function PATCH(
     }
   }
 
+  // Locking also fills in automatic picks, so it goes through one function.
+  if (body.locked === true) {
+    const lockError = await lockPicksForEpisode(params.id);
+    if (lockError) return NextResponse.json({ error: lockError }, { status: 500 });
+  }
+
   const update: Record<string, unknown> = {};
   if (typeof body.locked === "boolean") update.locked = body.locked;
+  if (typeof body.is_finale === "boolean") update.is_finale = body.is_finale;
   if (typeof body.is_current === "boolean") update.is_current = body.is_current;
 
   const { data, error } = await supabaseAdmin
     .from("episodes")
     .update(update)
     .eq("id", params.id)
-    .select("id, season_id, number, title, air_date, locked, is_current")
+    .select("id, season_id, number, title, air_date, locked, is_current, is_finale")
     .single();
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) {
+    return error.code === "23505"
+      ? NextResponse.json({ error: "Another episode is already the finale." }, { status: 409 })
+      : NextResponse.json({ error: error.message }, { status: 500 });
+  }
   return NextResponse.json(data);
 }
 

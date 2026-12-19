@@ -53,35 +53,37 @@ deployed on Vercel's free tier, connected to a GitHub repo for auto-deploy on pu
   take a `user_id` from the request for this.** `localStorage` (and
   `user.is_admin` in it) only decides what the UI shows; `NavBar` syncs it
   with `GET /api/session` when the app opens.
-- **Multiplier budget** (`lib/multiplierBudget.ts`): every user gets a base of
-  7 points to split across survivors each episode, +1 bonus for every full
-  100 points they trailed the season point leader as of the *previous*
-  episode. Max 3× on any single survivor, no cap on how many survivors.
-  Computed live, never stored — depends on `user_episode_points` view.
+- **Season rules** (`lib/seasonRules.ts`): Season 52 on uses the rules the
+  group settled on in December 2026; **Season 51 keeps its old rules and its
+  scores must never change**. Budget is 7 to split across survivors, 5 once 7
+  survivors are left, 4 in the finale (`episodes.is_finale`, set in Season
+  Control before picks open). Catch-up is +1 per full 100 points behind the
+  game's leader as of the previous episode, capped at +2 from 7 left and +1
+  in the finale. Max 3× on one survivor. Computed live, never stored
+  (`lib/multiplierBudget.ts`). Season 51: always 7, no cap.
+- **Missed deadlines** (`lib/autoPicks.ts`): when an episode locks, every
+  member of every game without picks gets last week's again (`picks.is_auto`),
+  with points on anyone voted out going to random survivors, trimmed if the
+  budget shrank. Two **late passes** per player per game
+  (`late_passes`, `lib/latePasses.ts`) let someone replace automatic picks
+  once, before marking the episode watched. Always lock through
+  `lockPicksForEpisode`, never by updating `locked` directly; if filling picks
+  fails it unlocks again and nothing is logged.
 - **Points** are SQL views, computed fresh on every read, never
   materialized. `survivor_episode_points` is the base. `user_episode_points`
-  / `user_season_points` are **weekly picks only, deliberately excluding
-  the winner-pick bonus** — this is what `lib/multiplierBudget.ts`'s
-  trailing-leader calculation reads, and it's also the "without winner
-  pick" baseline, kept queryable on its own since that feature is still
-  being balanced/may change. `winner_pick_episode_points` isolates just the
-  bonus component. `user_episode_points_with_winner_pick` /
-  `user_season_points_with_winner_pick` (both `full outer join`s, since
-  either side can have a row the other lacks) are the **real totals** —
-  what `/api/standings` (Home) and `/api/points?by=user` (Scores) actually
-  query. If this feature is ever removed or reworked, those are the two
-  routes to repoint back at the plain views. See schema comments for the
-  exact joins.
-- **Winner picks** (`winner_picks` table, one row per `game_id`+`user_id`):
-  a user's single season-long bet on who wins, set/changed freely on My
-  Picks until an admin locks it (`seasons.winner_picks_locked`, toggled
-  from Season Control, enforced server-side by `POST /api/winner-pick` the
-  same way `episodes.locked` gates `POST /api/picks`). Worth a flat +1x
-  that survivor's points every episode of the season — retroactively for
-  episodes before the pick was made, and continuing after the survivor is
-  eliminated — **on top of** whatever the user separately picks them at
-  that week (stacks, uncapped). Can't be an eliminated survivor or the
-  host.
+  is weekly picks only, the "without winner pick" comparison on Scores.
+  `user_episode_points_with_winner_pick` adds both kinds of winner-pick points
+  and is the **real total**: standings, Scores and the catch-up leader all
+  read it. All are per game. New views need `security_invoker = on`.
+- **Winner picks** are weekly (`weekly_winner_picks`), changeable until the
+  episode locks, and carried over at lock while that survivor is still in.
+  Each correct week is worth 2 × survivors left. The `weekly_winner_points`
+  view adds the whole bonus to the episode where "Finale - Wins the Game" is
+  logged, so it never affects catch-up or spoils anything; that event can't be
+  renamed or removed (`isProtectedEvent`). Home shows everyone's picks for the
+  latest locked episode, but never past the one after the viewer's last
+  watched. Season 51 had one season-long pick worth +1× (`winner_picks`,
+  read-only now).
 - **Events snapshot their point value** at the moment they're logged
   (`events.point_value` is a copy of `event_types.point_value` at insert
   time), so later balance changes to `event_types` never rewrite history.
@@ -294,9 +296,8 @@ deployed on Vercel's free tier, connected to a GitHub repo for auto-deploy on pu
   section at the bottom of Season Control now (still creates the season
   from the CSV filename if it doesn't exist, and still full-replaces that
   season's cast — independent of whichever season is selected in the
-  picker above it, which only drives episodes/picks). A **Lock/Unlock
-  winner picks** button (`PATCH /api/admin/seasons/[id]`) also lives here,
-  toggling `winner_picks_locked` for whichever season is selected.
+  picker above it, which only drives episodes/picks). A new season starts
+  with no games, so create one per group in the Games tab.
 - **Event Type Setup no longer exists as a tab, and the Scoring Guide no
   longer has a CSV upload either** — scoring changes are made directly on
   the public `/scoring` page. Each category heading gets an admin-only

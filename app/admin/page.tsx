@@ -132,10 +132,6 @@ function SeasonControlTab() {
   const [picksGroups, setPicksGroups] = useState<UserPicksGroup[]>([]);
   const [picksLoading, setPicksLoading] = useState(false);
 
-  const [winnerPickStats, setWinnerPickStats] = useState<{ total: number; picked: number } | null>(
-    null
-  );
-
   useEffect(() => {
     fetch("/api/seasons")
       .then((r) => r.json())
@@ -145,13 +141,6 @@ function SeasonControlTab() {
         else setLoading(false);
       });
   }, []);
-
-  useEffect(() => {
-    if (!selectedSeasonId) return;
-    fetch(`/api/admin/winner-picks-count?season_id=${selectedSeasonId}`)
-      .then((r) => r.json())
-      .then(setWinnerPickStats);
-  }, [selectedSeasonId]);
 
   useEffect(() => {
     if (!selectedSeasonId) return;
@@ -217,11 +206,12 @@ function SeasonControlTab() {
   }
 
   async function toggleLock(episode: Episode) {
-    await fetch(`/api/episodes/${episode.id}`, {
+    const res = await fetch(`/api/episodes/${episode.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ locked: !episode.locked }),
     });
+    if (!res.ok) window.alert((await res.json()).error);
     refreshEpisodes();
   }
 
@@ -236,16 +226,22 @@ function SeasonControlTab() {
     refreshEpisodes();
   }
 
-  async function toggleWinnerPicksLock() {
-    if (!selectedSeason) return;
-    const res = await fetch(`/api/admin/seasons/${selectedSeason.id}`, {
+  async function toggleFinale(episode: Episode) {
+    const turningOn = !episode.is_finale;
+    if (
+      turningOn &&
+      !window.confirm(
+        `Mark Episode ${episode.number} as the finale? Budgets drop to 4. Do this before anyone picks: picks over the new budget are trimmed when the episode locks.`
+      )
+    )
+      return;
+    const res = await fetch(`/api/episodes/${episode.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ winner_picks_locked: !selectedSeason.winner_picks_locked }),
+      body: JSON.stringify({ is_finale: turningOn }),
     });
-    const updated = await res.json();
-    if (!res.ok) return;
-    setSeasons((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+    if (!res.ok) window.alert((await res.json()).error);
+    refreshEpisodes();
   }
 
   // The list is sorted newest-first by the API, so the first entry is
@@ -253,7 +249,7 @@ function SeasonControlTab() {
   // app uses (see lib/currentSeason.ts), just computed client-side here to
   // avoid a second fetch.
   const currentSeasonNumber = seasons[0]?.number;
-  const selectedSeason = seasons.find((s) => s.id === selectedSeasonId);
+
 
   if (loading) return <p className="text-sm text-muted">Loading…</p>;
 
@@ -278,32 +274,6 @@ function SeasonControlTab() {
         season is actually current ({currentSeasonNumber ?? "—"}), regardless of which one you're
         managing here.
       </p>
-
-      {selectedSeason && (
-        <div className="mt-4 flex items-center gap-3">
-          <button
-            type="button"
-            onClick={toggleWinnerPicksLock}
-            className={`rounded-full px-4 py-1.5 text-xs font-medium ${
-              selectedSeason.winner_picks_locked
-                ? "border border-rust/50 text-rust hover:bg-rust/10"
-                : "border border-gold/50 text-gold hover:bg-gold/10"
-            }`}
-          >
-            {selectedSeason.winner_picks_locked ? "Unlock winner picks" : "Lock winner picks"}
-          </button>
-          <span className="text-xs text-muted">
-            {selectedSeason.winner_picks_locked
-              ? "No one can set or change their winner pick for this season."
-              : "Players can still set or change their winner pick for this season."}
-          </span>
-        </div>
-      )}
-      {winnerPickStats && (
-        <p className="mt-2 text-xs text-gold">
-          {winnerPickStats.picked}/{winnerPickStats.total} winner picks locked in!
-        </p>
-      )}
 
       <form onSubmit={addEpisode} className="mt-6 flex flex-wrap gap-2">
         <input
@@ -335,8 +305,9 @@ function SeasonControlTab() {
               {ep.title ? ` — ${ep.title}` : ""}
               {ep.is_current && <span className="ml-2 text-xs text-gold">active</span>}
               {ep.locked && <span className="ml-2 text-xs text-rust">locked</span>}
+              {ep.is_finale && <span className="ml-2 text-xs text-gold">finale</span>}
             </span>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               {!ep.is_current && (
                 <button
                   onClick={() => setActive(ep.id)}
@@ -351,6 +322,14 @@ function SeasonControlTab() {
               >
                 {ep.locked ? "Unlock picks" : "Lock picks"}
               </button>
+              {!ep.locked && (ep.is_finale || !episodes.some((e) => e.is_finale)) && (
+                <button
+                  onClick={() => toggleFinale(ep)}
+                  className="rounded-full border border-surface2 px-3 py-1 text-xs text-muted hover:border-gold/50"
+                >
+                  {ep.is_finale ? "Not the finale" : "Mark as finale"}
+                </button>
+              )}
               <button
                 onClick={() => deleteEpisode(ep)}
                 className="rounded-full border border-rust/50 px-3 py-1 text-xs text-rust hover:bg-rust/10"
@@ -404,7 +383,7 @@ function SeasonControlTab() {
       <h2 className="mt-8 font-display text-xl font-semibold">Season Setup</h2>
       <p className="mt-2 text-xs text-muted">
         Uploads to whichever season number is in the file name — not necessarily the one selected
-        above.
+        above. After starting a new season, create a game for each group in the Games tab.
       </p>
       <SeasonSetupTab />
     </div>
