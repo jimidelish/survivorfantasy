@@ -4,10 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppUser, LOCAL_STORAGE_KEY } from "@/lib/types";
 import {
-  BALANCE_GROUPS,
   BALANCE_SECTION_ID,
   Ballot,
-  BalanceGroup,
   CastBallot,
   MAX_COMMENT_LENGTH,
   MAX_EVENT_POINTS,
@@ -51,18 +49,16 @@ function toEntries(ballot: Ballot): Entries {
   );
 }
 
-// Events split into the three recommendation groups, each by category, most
-// used first.
-function groupEvents(events: VoteEvent[]) {
-  return BALANCE_GROUPS.map(({ id, title }) => {
-    const inGroup = events.filter((ev) => getSuggestion(ev).group === id);
-    const categories = new Map<string, VoteEvent[]>();
-    for (const ev of inGroup) {
-      categories.set(ev.category, [...(categories.get(ev.category) ?? []), ev]);
-    }
-    for (const list of Array.from(categories.values())) list.sort((a, b) => b.used - a.used);
-    return { id, title, events: inGroup, categories: Array.from(categories.entries()) };
-  }).filter((g) => g.events.length > 0);
+// Events by category (A-Z, the API's order), most used first within each.
+function groupByCategory(events: VoteEvent[]): [string, VoteEvent[]][] {
+  const categories = new Map<string, VoteEvent[]>();
+  for (const ev of events) {
+    categories.set(ev.category, [...(categories.get(ev.category) ?? []), ev]);
+  }
+  return Array.from(categories.entries()).map(([category, list]) => [
+    category,
+    list.sort((a, b) => b.used - a.used),
+  ]);
 }
 
 export default function VotePage() {
@@ -105,7 +101,7 @@ export default function VotePage() {
     setDirty(false);
   }
 
-  const groups = useMemo(() => groupEvents(data?.events ?? []), [data]);
+  const categories = useMemo(() => groupByCategory(data?.events ?? []), [data]);
 
   function update(change: (prev: Ballot) => Ballot) {
     setBallot(change);
@@ -158,12 +154,12 @@ export default function VotePage() {
     });
   }
 
-  function agreeWithAll(events: VoteEvent[]) {
+  function agreeWithAll() {
     updateEntries((prev) => {
       const next = { ...prev };
-      for (const ev of events) {
+      for (const ev of data?.events ?? []) {
         if (!next[ev.id]?.text.trim()) {
-          next[ev.id] = { text: String(getSuggestion(ev).value), group: true };
+          next[ev.id] = { text: String(getSuggestion(ev)), group: true };
         }
       }
       return next;
@@ -252,8 +248,7 @@ export default function VotePage() {
         </h2>
         <p className="mt-1 max-w-2xl text-sm text-muted">
           Common events would be worth less and rare ones more. Enter your own number, or agree with
-          a whole group. The middle vote wins. &quot;Used&quot; is how many times an event has been
-          logged, including the finale.
+          all the suggestions. The middle vote wins.
         </p>
         <button
           type="button"
@@ -272,17 +267,14 @@ export default function VotePage() {
             No numbers will be counted from you. Click again if you change your mind.
           </p>
         ) : (
-          groups.map((g) => (
-            <BalanceGroupEditor
-              key={g.id}
-              group={g}
-              entries={entries}
-              onAgree={() => agreeWithAll(g.events)}
-              onChange={(id, text) =>
-                updateEntries((prev) => ({ ...prev, [id]: { text, group: false } }))
-              }
-            />
-          ))
+          <BalanceEditor
+            categories={categories}
+            entries={entries}
+            onAgree={agreeWithAll}
+            onChange={(id, text) =>
+              updateEntries((prev) => ({ ...prev, [id]: { text, group: false } }))
+            }
+          />
         )}
         <CommentBox
           sectionId={BALANCE_SECTION_ID}
@@ -309,7 +301,7 @@ export default function VotePage() {
       </div>
 
       {data.results && (
-        <Results data={data} results={data.results} groups={groups} isAdmin={user.is_admin} />
+        <Results data={data} results={data.results} categories={categories} isAdmin={user.is_admin} />
       )}
     </div>
   );
@@ -430,30 +422,45 @@ function CommentBox({
   );
 }
 
-type EventGroup = {
-  id: BalanceGroup;
-  title: string;
-  events: VoteEvent[];
-  categories: [string, VoteEvent[]][];
-};
-
 // On phones the event name takes its own line above the numbers — sharing
 // one leaves it too narrow to read.
 const EDIT_ROW =
-  "grid grid-cols-4 items-center gap-x-2 gap-y-1 border-b border-surface2 py-1.5 text-sm sm:grid-cols-[minmax(0,1fr)_2.25rem_2.25rem_4rem_4rem]";
+  "grid grid-cols-4 items-center gap-x-2 gap-y-1 border-b border-surface2 py-1.5 text-sm sm:grid-cols-[minmax(0,1fr)_4rem_2.25rem_4rem_4rem]";
 
-function BalanceGroupEditor({
-  group,
+// The suggested value, with an arrow when it's higher or lower than now.
+function Suggestion({ event }: { event: VoteEvent }) {
+  const value = getSuggestion(event);
+  const diff = value - event.point_value;
+  return (
+    <span className="text-center text-gold">
+      {value}
+      {diff !== 0 && (
+        <span
+          role="img"
+          aria-label={diff > 0 ? "higher than now" : "lower than now"}
+          className={`ml-1 text-[10px] ${diff > 0 ? "text-green-400" : "text-red-400"}`}
+        >
+          {diff > 0 ? "▲" : "▼"}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function BalanceEditor({
+  categories,
   entries,
   onAgree,
   onChange,
 }: {
-  group: EventGroup;
+  categories: [string, VoteEvent[]][];
   entries: Entries;
   onAgree: () => void;
   onChange: (id: string, text: string) => void;
 }) {
-  const filled = group.events.map((ev) => entries[ev.id]).filter((e) => e?.text.trim());
+  const filled = categories
+    .flatMap(([, events]) => events.map((ev) => entries[ev.id]))
+    .filter((e) => e?.text.trim());
   const agreed = filled.filter((e) => e.group).length;
   const typed = filled.length - agreed;
   const status = [typed && `${typed} chosen by you`, agreed && `${agreed} agreed as a group`]
@@ -461,11 +468,8 @@ function BalanceGroupEditor({
     .join(", ");
 
   return (
-    <details open={group.id !== "same"} className="mt-4 rounded-md bg-surface px-4 py-3">
-      <summary className="cursor-pointer font-display text-base">
-        {group.title} ({group.events.length})
-      </summary>
-      <div className="mt-3 flex flex-wrap items-center gap-3">
+    <div className="mt-4 rounded-md bg-surface px-4 py-3">
+      <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
           onClick={onAgree}
@@ -477,14 +481,14 @@ function BalanceGroupEditor({
       </div>
       <div className={`${EDIT_ROW} mt-2 !text-[11px] text-muted`}>
         <span className="hidden sm:block">Event</span>
-        <span className="text-center">Used</span>
+        <span className="text-center">Used last season</span>
         <span className="text-center">Now</span>
         <span className="text-center">Suggested</span>
         <span className="text-center">Yours</span>
       </div>
-      {group.categories.map(([category, events]) => (
+      {categories.map(([category, events]) => (
         <div key={category}>
-          <p className="mt-3 text-xs text-gold">{category}</p>
+          <h3 className="mt-5 font-display text-base text-gold">{category}</h3>
           {events.map((ev) => {
             const entry = entries[ev.id];
             const invalid = !!entry?.text.trim() && !isValidPoints(entry.text);
@@ -493,7 +497,7 @@ function BalanceGroupEditor({
                 <span className="col-span-4 break-words sm:col-span-1">{ev.name}</span>
                 <span className="text-center text-muted">{ev.used}</span>
                 <span className="text-center">{ev.point_value}</span>
-                <span className="text-center text-gold">{getSuggestion(ev).value}</span>
+                <Suggestion event={ev} />
                 <input
                   type="text"
                   aria-label={`Your number for ${ev.name}`}
@@ -513,7 +517,7 @@ function BalanceGroupEditor({
           })}
         </div>
       ))}
-    </details>
+    </div>
   );
 }
 
@@ -525,12 +529,12 @@ function formatPoints(value: number | null) {
 function Results({
   data,
   results,
-  groups,
+  categories,
   isAdmin,
 }: {
   data: VoteData;
   results: CastBallot[];
-  groups: EventGroup[];
+  categories: [string, VoteEvent[]][];
   isAdmin: boolean;
 }) {
   const skipped = results.filter((r) => r.ballot.balance_skip).map((r) => r.user_name);
@@ -608,10 +612,10 @@ function Results({
         {skipped.length > 0 && (
           <p className="mt-2 text-sm text-muted">Whatever the group decides: {skipped.join(", ")}</p>
         )}
-        {groups.map((g) => (
-          <details key={g.id} className="mt-3 rounded-md bg-surface px-4 py-3">
+        {categories.map(([category, events]) => (
+          <details key={category} className="mt-3 rounded-md bg-surface px-4 py-3">
             <summary className="cursor-pointer font-display text-base">
-              {g.title} ({g.events.length})
+              {category} ({events.length})
             </summary>
             <div className={`${row} mt-3 !text-[11px] text-muted`}>
               <span className={isAdmin ? "hidden sm:block" : ""}>Event</span>
@@ -620,41 +624,39 @@ function Results({
               {isAdmin && <span className="text-center">Average</span>}
               {isAdmin && <span className="text-center">Without group votes</span>}
             </div>
-            {g.categories.flatMap(([, events]) =>
-              events.map((ev) => {
-                const tally = tallyEvent(ev.id, results);
-                return (
-                  <details key={ev.id} className="border-b border-surface2 py-1.5">
-                    <summary className={`${row} cursor-pointer`}>
-                      <span className={`break-words ${nameCell}`}>{ev.name}</span>
-                      <span className="text-center text-muted">{ev.point_value}</span>
-                      <span className="text-center text-gold">{formatPoints(tally.result)}</span>
-                      {isAdmin && (
-                        <span className="text-center">{formatPoints(tally.averageAll)}</span>
-                      )}
-                      {isAdmin && (
-                        <span className="text-center">{formatPoints(tally.averageTyped)}</span>
-                      )}
-                    </summary>
-                    <div className="py-1 text-xs text-muted">
-                      {tally.typed.length > 0 && (
-                        <p>
-                          Chose a number:{" "}
-                          {tally.typed.map((v) => `${v.user_name} ${v.value}`).join(", ")}
-                        </p>
-                      )}
-                      {tally.agreed.length > 0 && (
-                        <p>
-                          Agreed with the whole group:{" "}
-                          {tally.agreed.map((v) => `${v.user_name} ${v.value}`).join(", ")}
-                        </p>
-                      )}
-                      {tally.result === null && <p>No votes yet.</p>}
-                    </div>
-                  </details>
-                );
-              })
-            )}
+            {events.map((ev) => {
+              const tally = tallyEvent(ev.id, results);
+              return (
+                <details key={ev.id} className="border-b border-surface2 py-1.5">
+                  <summary className={`${row} cursor-pointer`}>
+                    <span className={`break-words ${nameCell}`}>{ev.name}</span>
+                    <span className="text-center text-muted">{ev.point_value}</span>
+                    <span className="text-center text-gold">{formatPoints(tally.result)}</span>
+                    {isAdmin && (
+                      <span className="text-center">{formatPoints(tally.averageAll)}</span>
+                    )}
+                    {isAdmin && (
+                      <span className="text-center">{formatPoints(tally.averageTyped)}</span>
+                    )}
+                  </summary>
+                  <div className="py-1 text-xs text-muted">
+                    {tally.typed.length > 0 && (
+                      <p>
+                        Chose a number:{" "}
+                        {tally.typed.map((v) => `${v.user_name} ${v.value}`).join(", ")}
+                      </p>
+                    )}
+                    {tally.agreed.length > 0 && (
+                      <p>
+                        Agreed with all suggestions:{" "}
+                        {tally.agreed.map((v) => `${v.user_name} ${v.value}`).join(", ")}
+                      </p>
+                    )}
+                    {tally.result === null && <p>No votes yet.</p>}
+                  </div>
+                </details>
+              );
+            })}
           </details>
         ))}
         <Comments sectionId={BALANCE_SECTION_ID} results={results} />

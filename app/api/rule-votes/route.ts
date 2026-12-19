@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
-import { parseBallot } from "@/lib/ruleVote";
+import { VOTE_SEASON_NUMBER, parseBallot } from "@/lib/ruleVote";
 
 // The rules vote (/vote). One ballot per user, changeable anytime — there's
 // no closing date. See lib/ruleVote.ts for the questions and validation.
@@ -12,11 +12,19 @@ const BALLOT_COLUMNS = "balance_skip, event_votes, choices, follow_ups, comments
 // until this user has voted, so early votes can't sway anyone — enforced
 // here rather than just hidden on the page.
 async function loadVote(userId: string) {
+  // "Used last season" must stay last season's count once a new one starts.
+  const { data: episodes, error: episodesError } = await supabaseAdmin
+    .from("episodes")
+    .select("id, seasons!inner(number)")
+    .eq("seasons.number", VOTE_SEASON_NUMBER);
+  if (episodesError) return NextResponse.json({ error: episodesError.message }, { status: 500 });
+
   const [events, ballots, users] = await Promise.all([
     supabaseAdmin
       .from("event_types")
       .select("id, category, name, point_value, events(count)")
       .eq("active", true)
+      .in("events.episode_id", (episodes || []).map((e) => e.id))
       .order("category", { ascending: true })
       .order("name", { ascending: true }),
     supabaseAdmin.from("rule_votes").select(`user_id, ${BALLOT_COLUMNS}`),

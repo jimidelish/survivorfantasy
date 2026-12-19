@@ -191,67 +191,61 @@ export const BALANCE_SECTION_ID = "balance";
 const SECTION_IDS = [...VOTE_SECTIONS.map((s) => s.id), BALANCE_SECTION_ID];
 const QUESTIONS = VOTE_SECTIONS.flatMap((s) => s.questions);
 
-// category -> event name -> [value when suggested, suggested value], based on
-// how often each event was logged in Season 51. Anything not listed is
-// recommended to stay the same. The original value is kept so an event stays
-// in its group even after an admin changes its points on the Scoring Guide.
-const SUGGESTED_CHANGES: Record<string, Record<string, [number, number]>> = {
+// The season the suggestions (and the page's "Used last season" counts) are
+// based on.
+export const VOTE_SEASON_NUMBER = 51;
+
+// category -> event name -> suggested value, based on how often each event
+// was logged that season. Anything not listed is suggested to stay the same.
+const SUGGESTED_VALUES: Record<string, Record<string, number>> = {
   Advantages: {
-    "Extra Vote - Obtains": [10, 8],
-    "Finds Advantage Clue": [5, 8],
-    "Helps to Obtain Advantage": [5, 8],
-    "Hidden Immunity Idol - Uses": [10, 15],
-    "Safety Without Choice - Uses": [10, 15],
-    "Tethered Idol - Uses": [10, 15],
-    "Block a Vote - Uses": [10, 15],
-    "Idol Nullifier - Uses": [10, 15],
-    "Knowledge is Power - Uses": [10, 15],
-    "Steal a Vote - Uses": [10, 15],
-    "Beware Advantage - Finds": [2, 5],
-    "Beware Advantage - Accepts": [3, 5],
-    "Beware Advantage - Completes": [1, 10],
+    "Extra Vote - Obtains": 8,
+    "Finds Advantage Clue": 8,
+    "Helps to Obtain Advantage": 8,
+    "Hidden Immunity Idol - Uses": 15,
+    "Safety Without Choice - Uses": 15,
+    "Tethered Idol - Uses": 15,
+    "Block a Vote - Uses": 15,
+    "Idol Nullifier - Uses": 15,
+    "Knowledge is Power - Uses": 15,
+    "Steal a Vote - Uses": 15,
+    "Beware Advantage - Finds": 5,
+    "Beware Advantage - Accepts": 5,
+    "Beware Advantage - Completes": 10,
   },
-  Challenges: { "Team Challenge - Win": [5, 3] },
-  "Game Event": { "Eliminated - Voted Out": [15, 10], "Loses their vote": [3, 5] },
+  Challenges: { "Team Challenge - Win": 3 },
+  "Game Event": { "Eliminated - Voted Out": 10, "Loses their vote": 5 },
   Jeff: {
-    "Is Impressed": [5, 3],
-    "Touches their Shoulders": [5, 3],
-    'Jeffism - "All the Fixins"': [3, 5],
-    'Jeffism - "That\'s How You Do It"': [3, 5],
-    'Jeffism - "This is why you never give up on survivor"': [3, 6],
-    'Jeffism - "Otherwise Known as the Losers"': [3, 7],
+    "Is Impressed": 3,
+    "Touches their Shoulders": 3,
+    'Jeffism - "All the Fixins"': 5,
+    'Jeffism - "That\'s How You Do It"': 5,
+    'Jeffism - "This is why you never give up on survivor"': 6,
+    'Jeffism - "Otherwise Known as the Losers"': 7,
   },
   "Physical Action": {
-    Cries: [4, 2],
-    "Rolls Eyes": [3, 2],
-    "Trips or Falls": [5, 8],
-    "Pukes/Diarrhea": [5, 10],
-    "Leads Yoga or Activity": [5, 8],
+    Cries: 2,
+    "Rolls Eyes": 2,
+    "Trips or Falls": 8,
+    "Pukes/Diarrhea": 10,
+    "Leads Yoga or Activity": 8,
   },
   Vocal: {
-    "Mentions Family or Partner": [4, 2],
-    "Mentions Resume or My Game": [3, 2],
-    "Mentions Alliance Name": [3, 2],
-    "!!Swears!!": [2, 1],
-    "Mentions Occupation": [3, 2],
-    "Mentions Episode Title": [15, 8],
-    "Reads Tree Mail": [5, 3],
-    "Mentions Line in the Sand": [4, 6],
-    "Mentions Race / Sexual Orientation": [3, 5],
-    "Mentions Anxiety": [4, 6],
-    "Mentions Rival or Annoyance with Rival": [3, 6],
-    "Mentions Astrology": [5, 8],
-    "Mentions Target on my back": [4, 7],
+    "Mentions Family or Partner": 2,
+    "Mentions Resume or My Game": 2,
+    "Mentions Alliance Name": 2,
+    "!!Swears!!": 1,
+    "Mentions Occupation": 2,
+    "Mentions Episode Title": 8,
+    "Reads Tree Mail": 3,
+    "Mentions Line in the Sand": 6,
+    "Mentions Race / Sexual Orientation": 5,
+    "Mentions Anxiety": 6,
+    "Mentions Rival or Annoyance with Rival": 6,
+    "Mentions Astrology": 8,
+    "Mentions Target on my back": 7,
   },
 };
-
-export type BalanceGroup = "decrease" | "increase" | "same";
-
-export const BALANCE_GROUPS: { id: BalanceGroup; title: string }[] = [
-  { id: "decrease", title: "Recommended decreases" },
-  { id: "increase", title: "Recommended increases" },
-  { id: "same", title: "Recommended to stay the same" },
-];
 
 export interface VoteEvent {
   id: string;
@@ -261,13 +255,8 @@ export interface VoteEvent {
   used: number;
 }
 
-export function getSuggestion(ev: Pick<VoteEvent, "category" | "name" | "point_value">): {
-  group: BalanceGroup;
-  value: number;
-} {
-  const change = SUGGESTED_CHANGES[ev.category]?.[ev.name];
-  if (!change) return { group: "same", value: ev.point_value };
-  return { group: change[1] < change[0] ? "decrease" : "increase", value: change[1] };
+export function getSuggestion(ev: Pick<VoteEvent, "category" | "name" | "point_value">): number {
+  return SUGGESTED_VALUES[ev.category]?.[ev.name] ?? ev.point_value;
 }
 
 // ------------------------------------------------------------ ballots
