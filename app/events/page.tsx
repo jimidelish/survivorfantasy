@@ -258,6 +258,9 @@ export default function EventsPage() {
       return;
     }
     setEvents((prev) => [...data.events, ...prev]);
+    // Logging an event locks that episode's picks server-side — mirror it
+    // here so the "Picks are locked" badge shows without a reload.
+    setEpisodes((prev) => prev.map((ep) => (ep.id === episodeId ? { ...ep, locked: true } : ep)));
     setWarnings(data.warnings || []);
     setPendingTransfers(data.pendingTransfers || []);
     if ((data.pendingTransfers || []).length > 0 || (data.warnings || []).length > 0) {

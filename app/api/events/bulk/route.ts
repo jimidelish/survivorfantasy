@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
 import { getTriggerAction } from "@/lib/eventTriggers";
 import { applyTrigger } from "@/lib/triggerEngine";
+import { lockPicksForEpisode } from "@/lib/lockPicks";
 
 // Logs one event per (survivor, event type) combination in a single request
 // — e.g. 3 survivors x 2 event types = 6 events — for scenes where several
@@ -9,6 +10,7 @@ import { applyTrigger } from "@/lib/triggerEngine";
 // For any combination that's a "trigger" event type, also applies its
 // automatic effect (add/use an advantage, eliminate, change vote status)
 // and records what changed on that event row, so Undo can reverse it later.
+// Also locks picks for the episode — see lib/lockPicks.ts.
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
@@ -61,6 +63,9 @@ export async function POST(req: NextRequest) {
       entered_by_user_id: entered_by_user_id || null,
     }))
   );
+
+  const lockError = await lockPicksForEpisode(episode_id);
+  if (lockError) return NextResponse.json({ error: lockError }, { status: 500 });
 
   const { data, error } = await supabaseAdmin
     .from("events")

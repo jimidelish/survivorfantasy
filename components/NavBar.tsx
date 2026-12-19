@@ -62,6 +62,7 @@ export default function NavBar() {
           <NavLink href="/scores" label="Scores" />
           <NavLink href="/scoring" label="Scoring Guide" />
           {user && <NavLink href="/events" label="Episode Events" />}
+          {user && <NavLink href="/vote" label="Vote" />}
           {user?.is_admin && <NavLink href="/admin" label="Admin" />}
           <Link
             href="/login"

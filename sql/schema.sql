@@ -257,6 +257,34 @@ create table if not exists winner_picks (
 create index if not exists idx_winner_picks_season on winner_picks(season_id);
 
 -- ============================================================
+-- RULE VOTES
+-- One ballot per user for the rules vote (/vote), changeable anytime. Not
+-- tied to a season: starting a new one must not hide votes already cast.
+-- The questions live in lib/ruleVote.ts, so answers are stored as jsonb:
+--   event_votes: { event_type_id: { value, group } } — group = true means
+--                it came from "Agree with all" rather than typed by hand
+--   choices:     { question_id: { picks: [option_id], favorite } }
+--   follow_ups:  { follow_up_id: option_id }
+--   comments:    { section_id: text }
+-- balance_skip = "whatever the group decides": no event_votes at all.
+-- To start a fresh vote: delete from rule_votes;
+-- ============================================================
+create table if not exists rule_votes (
+  user_id uuid primary key references users(id) on delete cascade,
+  balance_skip boolean not null default false,
+  event_votes jsonb not null default '{}',
+  choices jsonb not null default '{}',
+  follow_ups jsonb not null default '{}',
+  comments jsonb not null default '{}',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- Only the server (service_role key) reads or writes ballots. With no
+-- policies, RLS blocks the public anon key entirely.
+alter table rule_votes enable row level security;
+
+-- ============================================================
 -- POINTS CALCULATION VIEWS
 -- Computed on the fly from events/picks, so they're always in sync —
 -- no separate table to keep updated when events or event_types change.

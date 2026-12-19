@@ -104,6 +104,11 @@ deployed on Vercel's free tier, connected to a GitHub repo for auto-deploy on pu
   enforced by a partial unique index) is what My Picks / Episode Events default
   to. `episodes.locked` is a separate flag controlling whether picks can
   still be submitted. Both are set from Admin > Season Control.
+  **Logging any event also locks that episode's picks** (`lib/lockPicks.ts`,
+  called by both `POST /api/events` and `POST /api/events/bulk` before the
+  insert, so a failed lock logs nothing). It re-locks on every log, so a
+  manual unlock only lasts until the next event; Undo / Clear all events
+  never unlock.
 - **Pick cutoff (spoiler protection)** — `lib/pickCutoff.ts`'s
   `getPickCutoffEpisodeNumber(userId)`, served by `GET /api/picks/cutoff`,
   is the highest episode number a user has made picks for, counted only
@@ -244,6 +249,18 @@ deployed on Vercel's free tier, connected to a GitHub repo for auto-deploy on pu
   `is_host` rows, so re-uploading a season's cast never touches him or his
   history. `idx_one_host_per_season` is a partial unique index backstopping
   "at most one per season."
+
+- **Rules vote** (`/vote`, `rule_votes` table, `app/api/rule-votes`): one
+  changeable ballot per user, no closing date, deliberately not tied to a
+  season (creating Season 52 must not hide votes). Questions, suggested
+  point values and all validation/tally math live in `lib/ruleVote.ts`;
+  option ids are what's stored, so reword labels freely but never change an
+  id. Nothing is applied automatically — an admin makes the winning changes
+  by hand. `results` (everyone's ballots, with names) is withheld by the
+  API until that user has voted. Balance results are the median; votes from
+  "Agree with all" count the same as typed ones but carry `group: true`, and
+  admins (client-side gate) also see averages with and without them.
+  `balance_skip` = "whatever group decides", counted as no opinion.
 
 ## Admin page (`/admin`, gated by `users.is_admin`)
 

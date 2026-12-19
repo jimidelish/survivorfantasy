@@ -72,7 +72,10 @@ regardless of what's selected here.
   is what My Picks and Episode Events default to, but only for the season
   that's actually current. Only one episode per season can be active at a
   time (enforced at the database level).
-- **Lock/unlock** picks per episode.
+- **Lock/unlock** picks per episode. Logging an event for an episode also
+  locks its picks automatically. You can unlock them here for a late
+  picker, but the next event logged locks them again. Undoing or clearing
+  events doesn't unlock them.
 - **Delete** an episode entirely (behind a confirmation) — permanently
   removes its picks and events, reversing anything those events
   automatically changed (eliminated status, advantages, vote status) first.
@@ -271,6 +274,11 @@ Events' event list).
   that automatically too. One trigger needs more input than a checkbox can
   give (which advantage, given away or used, and to whom), so it opens a
   small follow-up prompt right after logging.
+- **Vote (`/vote`)** — signed-in players vote on next season's rules: winner
+  picks, budget and catch-up, late picks, and event point values. Votes can
+  be changed anytime, and results (with names) appear once you've voted.
+  Results aren't applied automatically. Needs the `rule_votes` table from
+  `sql/schema.sql`. To start over, run `delete from rule_votes;`.
 - **Scoring Guide (`/scoring`)** — open to everyone, not just signed-in
   users: a read-only reference of every active event type, grouped by
   category, showing what it's worth (positive in gold, negative in rust).

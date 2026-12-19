@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
 import { reverseTriggerEffect } from "@/lib/triggerEngine";
+import { lockPicksForEpisode } from "@/lib/lockPicks";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +45,9 @@ export async function POST(req: NextRequest) {
   if (eventTypeError || !eventType) {
     return NextResponse.json({ error: "Event type not found." }, { status: 404 });
   }
+
+  const lockError = await lockPicksForEpisode(episode_id);
+  if (lockError) return NextResponse.json({ error: lockError }, { status: 500 });
 
   const { data, error } = await supabaseAdmin
     .from("events")
