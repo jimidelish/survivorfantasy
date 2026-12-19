@@ -4,21 +4,30 @@ import { WatchProgress } from "./types";
 
 type Result = { progress: WatchProgress; error?: undefined } | { progress?: undefined; error: string };
 
+// A season's episodes in order. Aired = picks are locked, or something has
+// been logged for it.
+export async function loadEpisodes(seasonId: string): Promise<{ number: number; aired: boolean }[]> {
+  const { data, error } = await supabaseAdmin
+    .from("episodes")
+    .select("number, locked, events(id)")
+    .eq("season_id", seasonId)
+    .order("number", { ascending: true })
+    .limit(1, { referencedTable: "events" });
+  if (error) throw new Error(error.message);
+  return data.map((ep) => ({ number: ep.number, aired: ep.locked || ep.events.length > 0 }));
+}
+
 // How far a user has watched this season — the spoiler line for the whole
-// app. They move it themselves, one episode at a time, with the "I've
-// watched Episode N" button. Having made picks doesn't count: everyone picks
-// before an episode airs, but not everyone watches it at the same time.
+// app. An admin moves it for a whole game at once (Admin > Games), or the
+// user does with the "Show results" link, one episode at a time. Having made
+// picks doesn't count: everyone picks before an episode airs, but not
+// everyone watches it at the same time.
 async function load(userId: string) {
   const season = await getCurrentSeason();
   if (!season) return { error: "No current season." } as const;
 
   const [episodes, saved] = await Promise.all([
-    supabaseAdmin
-      .from("episodes")
-      .select("number, locked, events(id)")
-      .eq("season_id", season.id)
-      .order("number", { ascending: true })
-      .limit(1, { referencedTable: "events" }),
+    loadEpisodes(season.id).catch((e: Error) => e.message),
     supabaseAdmin
       .from("watch_progress")
       .select("watched_through")
@@ -26,17 +35,15 @@ async function load(userId: string) {
       .eq("season_id", season.id)
       .maybeSingle(),
   ]);
-  const error = episodes.error || saved.error;
-  if (error) return { error: error.message } as const;
+  if (typeof episodes === "string") return { error: episodes } as const;
+  if (saved.error) return { error: saved.error.message } as const;
 
   const watchedThrough: number = saved.data?.watched_through ?? 0;
-  const next = (episodes.data || []).find((ep) => ep.number > watchedThrough);
-  // Aired = picks are locked, or something has been logged for it.
-  const aired = !!next && (next.locked || next.events.length > 0);
+  const next = episodes.find((ep) => ep.number > watchedThrough);
   return {
     seasonId: season.id,
-    numbers: (episodes.data || []).map((ep) => ep.number as number),
-    progress: { watchedThrough, nextEpisode: aired ? (next.number as number) : null },
+    numbers: episodes.map((ep) => ep.number),
+    progress: { watchedThrough, nextEpisode: next?.aired ? next.number : null },
   };
 }
 

@@ -163,3 +163,15 @@ export const MAX_MULTIPLIER_PER_SURVIVOR = 3;
 export const BEHIND_LEADER_BONUS_THRESHOLD = 100;
 
 export const LOCAL_STORAGE_KEY = "survivorFantasyUser";
+
+// Who in a game has watched what, for Admin > Games.
+export interface GameWatchStatus {
+  episodes: number[]; // aired, in order
+  members: {
+    user_id: string;
+    name: string;
+    watched_through: number;
+    late_pass_episodes: number[]; // automatic picks they could still replace
+    other_games: string[];
+  }[];
+}

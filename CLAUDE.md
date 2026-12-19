@@ -133,19 +133,24 @@ deployed on Vercel's free tier, connected to a GitHub repo for auto-deploy on pu
   manual unlock only lasts until the next event; Undo / Clear all events
   never unlock.
 - **Watch progress (spoiler protection)** — `watch_progress.watched_through`
-  is the last episode a user says they've watched, moved one episode at a
-  time by the "I've watched Episode N" button (`lib/watchProgress.ts`,
-  `/api/watched`, `lib/useWatchProgress.ts`, `components/WatchButton.tsx`).
+  is the last episode a user is marked as having watched. Admins move it for a
+  whole game at once (Admin > Games, `app/admin/WatchedPanel.tsx`,
+  `/api/admin/games/[id]/watched`), so players don't have to press anything;
+  it's still per person, so it applies in all their games. Players can move it
+  themselves one episode at a time with a small link shown only where results
+  are hidden (`components/WatchLink.tsx`, `/api/watched`,
+  `lib/useWatchProgress.ts`). Shared logic is in `lib/watchProgress.ts`.
+  Marking ends the chance to use a late pass, so the panel warns first.
   **Having made picks does not count as having watched**: groups watch at
   different times, but everyone picks before air. An episode can be marked
   once it has aired (`locked`, or has any event). While progress is loading,
   or fails to load, treat it as nothing watched. Hiding is client-side, like
   the rest of this app's gating, on four pages:
-  - **Home**: "This week" section with the button and undo; standings use
+  - **Home**: link and undo under the standings heading; standings use
     `GET /api/standings?max_episode_number=`.
   - **Scores**: unwatched episodes are dropped from `data.episodes` before
     anything else runs, so totals and "Out Ep N" tags can't leak.
-  - **Episode Events**: the event list is replaced by the button, admins
+  - **Episode Events**: the event list is replaced by the link, admins
     included; the admin logging form stays usable and shows live state.
   - **My Picks**: survivor cards come from
     `GET /api/survivors?through_episode=N`, where N is the episode before the

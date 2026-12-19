@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import StackedPointsChart from "@/components/StackedPointsChart";
-import WatchButton from "@/components/WatchButton";
+import WatchLink from "@/components/WatchLink";
 import { useWatchProgress } from "@/lib/useWatchProgress";
 import { AppUser, LOCAL_STORAGE_KEY } from "@/lib/types";
 
@@ -121,7 +121,7 @@ export default function ScoresPage() {
               ? `Showing through Episode ${watch.progress.watchedThrough}.`
               : "Scores stay hidden until you've watched Episode 1."}
           </p>
-          <WatchButton watch={watch} />
+          <WatchLink watch={watch} />
         </div>
       )}
 

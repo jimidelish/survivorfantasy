@@ -6,7 +6,7 @@ import { AppUser, LeaderboardRow, LOCAL_STORAGE_KEY, Season } from "@/lib/types"
 import { useGames } from "@/lib/useGames";
 import { useWatchProgress } from "@/lib/useWatchProgress";
 import SurvivorAvatar from "@/components/SurvivorAvatar";
-import WatchButton from "@/components/WatchButton";
+import WatchLink from "@/components/WatchLink";
 
 interface WinnerPickRow {
   user_id: string;
@@ -85,42 +85,6 @@ export default function HomePage() {
         scored what this week. Head to Scores for the full episode-by-episode breakdown.
       </p>
 
-      {user && watch.progress && (
-        <div className="mt-10">
-          <h2 className="font-display text-2xl font-semibold">This week</h2>
-          <div className="mt-4 rope-divider" />
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-md border border-surface2 bg-surface px-5 py-4">
-            <div>
-              <p>
-                {nextEpisode
-                  ? `Episode ${nextEpisode} has aired. Watched it yet?`
-                  : watchedThrough
-                    ? `You're caught up through Episode ${watchedThrough}.`
-                    : "No episodes have aired yet."}
-              </p>
-              <p className="mt-1 text-xs text-muted">
-                {nextEpisode
-                  ? watchedThrough
-                    ? `You're seeing results through Episode ${watchedThrough}.`
-                    : "Results stay hidden until you've watched it."
-                  : "New episodes stay hidden until you say you've watched them."}
-                {!!watchedThrough && (
-                  <button
-                    type="button"
-                    onClick={watch.undo}
-                    disabled={watch.saving}
-                    className="ml-2 underline hover:text-parchment"
-                  >
-                    Hide Episode {watchedThrough} again
-                  </button>
-                )}
-              </p>
-            </div>
-            <WatchButton watch={watch} />
-          </div>
-        </div>
-      )}
-
       {userChecked && !user && (
         <p className="mt-10">
           <Link
@@ -143,6 +107,26 @@ export default function HomePage() {
             <h2 className="font-display text-2xl font-semibold">Season standings</h2>
             {games && games.games.length > 1 && (
               <p className="mt-1 text-sm text-muted">{games.current?.name}</p>
+            )}
+            {watch.progress && (
+              <p className="mt-1 flex flex-wrap gap-x-3 text-sm text-muted">
+                {watchedThrough ? (
+                  <span>
+                    Through Episode {watchedThrough}
+                    {!nextEpisode && (
+                      <button
+                        type="button"
+                        onClick={watch.undo}
+                        disabled={watch.saving}
+                        className="ml-3 underline hover:text-parchment"
+                      >
+                        Hide Episode {watchedThrough}
+                      </button>
+                    )}
+                  </span>
+                ) : null}
+                <WatchLink watch={watch} />
+              </p>
             )}
             <div className="mt-4 rope-divider" />
 

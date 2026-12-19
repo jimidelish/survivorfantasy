@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { AdminGame } from "@/lib/types";
+import WatchedPanel from "./WatchedPanel";
 
 interface Player {
   id: string;
@@ -118,6 +119,7 @@ export default function GamesTab() {
               <p className="mt-2 break-all text-xs text-gold">{joinUrl(game)}</p>
             )}
             <div className="mt-3 rope-divider" />
+            <WatchedPanel game={game} />
             <ul className="mt-2 divide-y divide-surface2">
               {members.map((m) => (
                 <li key={m.user_id} className="flex items-center justify-between gap-3 py-2">

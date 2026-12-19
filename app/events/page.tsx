@@ -16,7 +16,7 @@ import {
 import { getTriggerAction } from "@/lib/eventTriggers";
 import { useWatchProgress } from "@/lib/useWatchProgress";
 import SurvivorAvatar from "@/components/SurvivorAvatar";
-import WatchButton from "@/components/WatchButton";
+import WatchLink from "@/components/WatchLink";
 
 interface PendingTransfer {
   event_id: string;
@@ -522,7 +522,7 @@ export default function EventsPage() {
                   ? `Episode ${currentEpisode.number} hasn't aired yet.`
                   : `Episode ${currentEpisode.number} is hidden until you've watched it.`}
             </p>
-            <WatchButton watch={watch} />
+            <WatchLink watch={watch} />
           </div>
         ) : (
           <>

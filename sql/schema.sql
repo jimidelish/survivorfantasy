@@ -331,8 +331,8 @@ alter table late_passes enable row level security; -- server only
 
 -- ============================================================
 -- WATCH PROGRESS
--- The last episode each user says they've watched this season, from the
--- "I've watched Episode N" button. Results past it stay hidden from them —
+-- The last episode each user is marked as having watched this season, by an
+-- admin in Admin > Games or by themselves. Results past it stay hidden:
 -- see lib/watchProgress.ts. No row = nothing watched yet.
 -- ============================================================
 create table if not exists watch_progress (

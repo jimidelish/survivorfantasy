@@ -13,7 +13,7 @@ import {
 import { useGames } from "@/lib/useGames";
 import { useWatchProgress } from "@/lib/useWatchProgress";
 import SurvivorAvatar from "@/components/SurvivorAvatar";
-import WatchButton from "@/components/WatchButton";
+import WatchLink from "@/components/WatchLink";
 import UserPicksList, { UserPicksGroup } from "@/components/UserPicksList";
 
 interface Budget {
@@ -520,20 +520,20 @@ export default function PicksPage() {
             <p className="mt-2 text-xs text-muted">
               {budget?.latePassesLeft === 0
                 ? "You've used both late passes this season."
-                : "Late passes only work before you mark the episode as watched."}
+                : "Late passes only work before the episode is marked as watched."}
             </p>
           )}
         </div>
       )}
 
       {currentEpisode && watch.progress?.nextEpisode && watch.progress.nextEpisode < currentEpisode.number && (
-        <div className="mt-6 flex flex-wrap items-center gap-4 rounded-md border border-gold/30 bg-surface px-5 py-4">
+        <div className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
           <p className="text-sm text-muted">
             {watch.progress.watchedThrough
               ? `Survivor cards are only up to date through Episode ${watch.progress.watchedThrough}.`
               : "Survivor cards show how everyone started the season."}
           </p>
-          <WatchButton watch={watch} />
+          <WatchLink watch={watch} />
         </div>
       )}
 

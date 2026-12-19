@@ -215,10 +215,13 @@ The bonus is a separate layer: `user_episode_points` leaves it out, and
 
 Everyone picks before an episode airs, but not everyone watches it at the
 same time. So a signed-in user only sees results up to the last episode
-they've marked as watched, with the **I've watched Episode N** button on
-Home, Scores, Episode Events and My Picks. It appears once an episode has
-aired (its picks are locked or something has been logged), goes one
-episode at a time, and can be undone on Home. Making picks doesn't reveal
+they're marked as having watched. An admin does that for a whole game in
+**Admin > Games**: press **Everyone watched Episode N**, untick anyone who
+missed it, and save. **Change who's watched** corrects it later. Watching is
+per person, so it applies in all their games, and it ends their chance to use
+a late pass for that episode. Anyone who can't wait can use the small **Show
+results** link wherever results are hidden. An episode counts as aired once
+its picks are locked or something has been logged. Making picks doesn't reveal
 anything, and missing an episode's picks doesn't block you. Once you've
 marked an episode watched you can't change its picks, even if an admin
 unlocks it. Signed-out visitors only see scores by survivor.
@@ -230,8 +233,8 @@ unlocks it. Signed-out visitors only see scores by survivor.
 - **Home (`/`)** — deliberately spoiler-free: a welcome message and only
   your game's season-to-date standings and winner picks. No per-episode
   breakdown.
-  If you're signed in, standings only count episodes you've marked as
-  watched, from the "This week" section at the top.
+  If you're signed in, standings only count episodes you're marked as having
+  watched.
 - **My Picks (`/picks`)** — pick an episode, see your multiplier budget (with
   an explanation if you're getting a trailing-leader bonus), and assign
   multipliers to survivors. Each survivor card doubles as the "who's still
@@ -259,7 +262,7 @@ unlocks it. Signed-out visitors only see scores by survivor.
 - **Episode Events (`/events`)** — open to every signed-in user, but
   logging is admin-only. Non-admins pick an episode and see a read-only
   "Events this episode" list — unless they haven't marked that episode as
-  watched, in which case the list is replaced with the button to do so;
+  watched, in which case the list is replaced with the Show results link;
   this applies to admins too, separately from their ability to log events,
   which always stays available. Admins get that list plus the full
   logging UI:

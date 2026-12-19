@@ -90,7 +90,7 @@ export async function POST(req: NextRequest) {
   if (watch.error) return NextResponse.json({ error: watch.error }, { status: 500 });
   if (watch.progress && episode.number <= watch.progress.watchedThrough) {
     return NextResponse.json(
-      { error: "You've marked this episode as watched, so its picks can't be changed." },
+      { error: "This episode is marked as watched for you, so its picks can't be changed." },
       { status: 403 }
     );
   }
