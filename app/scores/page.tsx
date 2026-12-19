@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import StackedPointsChart from "@/components/StackedPointsChart";
+import WatchButton from "@/components/WatchButton";
+import { useWatchProgress } from "@/lib/useWatchProgress";
 import { AppUser, LOCAL_STORAGE_KEY } from "@/lib/types";
 
 interface EpisodeMeta {
@@ -35,13 +37,11 @@ export default function ScoresPage() {
   // _with_winner_pick views.
   const [withWinnerPick, setWithWinnerPick] = useState(true);
 
-  // Spoiler cutoff — see lib/pickCutoff.ts. No signed-in user (`user` stays
-  // null) means no restriction, matching this page's long-standing public/
-  // anonymous-friendly access. A signed-in user whose cutoff hasn't loaded
-  // yet (`cutoff === null`) is treated as "nothing visible" rather than
-  // briefly showing the unrestricted data.
+  // No signed-in user means no restriction, matching this page's
+  // long-standing public access. Until we know how far a signed-in user has
+  // watched, nothing is visible.
   const [user, setUser] = useState<AppUser | null>(null);
-  const [cutoff, setCutoff] = useState<number | null>(null);
+  const watch = useWatchProgress(user);
 
   useEffect(() => {
     const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
@@ -54,15 +54,8 @@ export default function ScoresPage() {
     }
   }, []);
 
-  useEffect(() => {
-    if (!user) return;
-    fetch(`/api/picks/cutoff?user_id=${user.id}`)
-      .then((r) => r.json())
-      .then((d: { cutoffEpisodeNumber: number }) => setCutoff(d.cutoffEpisodeNumber));
-  }, [user]);
-
   function episodeVisible(number: number) {
-    return !user || (cutoff !== null && number <= cutoff);
+    return !user || number <= (watch.progress?.watchedThrough ?? 0);
   }
 
   useEffect(() => {
@@ -82,12 +75,11 @@ export default function ScoresPage() {
 
   const visibleEpisodes = data.episodes.filter((ep) => episodeVisible(ep.number));
   const visibleEpisodeIds = new Set(visibleEpisodes.map((ep) => ep.id));
-  const hiddenEpisodeCount = data.episodes.length - visibleEpisodes.length;
 
   const totals = data.series
     .map((s) => {
       // Spoiler-safe elimination display — only shown once that episode is
-      // itself visible, same cutoff as everything else on this page.
+      // itself visible, same rule as everything else on this page.
       const eliminatedVisible =
         s.eliminatedEpisodeNumber != null && episodeVisible(s.eliminatedEpisodeNumber);
       return {
@@ -122,12 +114,15 @@ export default function ScoresPage() {
           ? "Full episode-by-episode breakdown — each bar is stacked by episode, so you can see both the season total and how it was built up week to week."
           : "Scores for a single episode."}
       </p>
-      {user && hiddenEpisodeCount > 0 && (
-        <p className="mt-1 text-xs text-gold">
-          {visibleEpisodes.length > 0
-            ? `Showing through Episode ${visibleEpisodes[visibleEpisodes.length - 1].number} — make your picks for the next episode to see more.`
-            : "Make your Episode 1 picks to start seeing scores."}
-        </p>
+      {user && (watch.progress?.nextEpisode || watch.error) && (
+        <div className="mt-4 flex flex-wrap items-center gap-4">
+          <p className="text-sm text-gold">
+            {watch.progress?.watchedThrough
+              ? `Showing through Episode ${watch.progress.watchedThrough}.`
+              : "Scores stay hidden until you've watched Episode 1."}
+          </p>
+          <WatchButton watch={watch} />
+        </div>
       )}
 
       <div className="mt-6 flex flex-wrap items-center gap-4">
@@ -172,7 +167,7 @@ export default function ScoresPage() {
             series={totals}
             emptyLabel={
               data.episodes.length > 0
-                ? "Make your picks for an episode to see its scores."
+                ? "Nothing to show until you've watched an episode."
                 : "No episodes logged yet this season."
             }
             activeEpisodeId={scope === "episode" ? selectedEpisodeId : null}

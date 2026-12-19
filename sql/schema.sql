@@ -257,6 +257,22 @@ create table if not exists winner_picks (
 create index if not exists idx_winner_picks_season on winner_picks(season_id);
 
 -- ============================================================
+-- WATCH PROGRESS
+-- The last episode each user says they've watched this season, from the
+-- "I've watched Episode N" button. Results past it stay hidden from them —
+-- see lib/watchProgress.ts. No row = nothing watched yet.
+-- ============================================================
+create table if not exists watch_progress (
+  user_id uuid not null references users(id) on delete cascade,
+  season_id uuid not null references seasons(id) on delete cascade,
+  watched_through integer not null default 0 check (watched_through >= 0),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, season_id)
+);
+
+alter table watch_progress enable row level security; -- server only, like rule_votes
+
+-- ============================================================
 -- RULE VOTES
 -- One ballot per user for the rules vote (/vote), changeable anytime. Not
 -- tied to a season: starting a new one must not hide votes already cast.

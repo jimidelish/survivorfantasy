@@ -19,11 +19,9 @@ export async function GET(req: NextRequest) {
   const totals = new Map<string, number>();
 
   if (maxEpisodeNumber !== null) {
-    // Home's spoiler cutoff — a viewer who hasn't made picks for every
-    // episode yet shouldn't see standings shift from episodes further
-    // along than they are, even though those episodes are already scored.
-    // Sums the per-episode view directly instead of the pre-aggregated
-    // season view, scoped to episodes at or before the cutoff.
+    // How far the viewer has watched (lib/watchProgress.ts). Sums the
+    // per-episode view through that episode instead of reading the
+    // pre-aggregated season view.
     const { data: episodes, error: episodesError } = await supabaseAdmin
       .from("episodes")
       .select("id")

@@ -104,6 +104,12 @@ export interface Episode {
   is_current: boolean;
 }
 
+// See lib/watchProgress.ts.
+export interface WatchProgress {
+  watchedThrough: number; // 0 = nothing watched yet
+  nextEpisode: number | null; // next aired episode to watch, null if caught up
+}
+
 export interface EventType {
   id: string;
   category: string;

@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { AppUser, LeaderboardRow, LOCAL_STORAGE_KEY, Season } from "@/lib/types";
+import { useWatchProgress } from "@/lib/useWatchProgress";
 import SurvivorAvatar from "@/components/SurvivorAvatar";
+import WatchButton from "@/components/WatchButton";
 
 interface WinnerPickRow {
   user_id: string;
@@ -21,13 +23,14 @@ export default function HomePage() {
   const [winnerPicks, setWinnerPicks] = useState<WinnerPickRow[] | null>(null);
   const [winnerPicksLoading, setWinnerPicksLoading] = useState(false);
 
-  // Spoiler cutoff — see lib/pickCutoff.ts. No signed-in user means no
-  // restriction (this page has always been public). A signed-in user's
-  // standings fetch waits for their cutoff to resolve first, rather than
-  // briefly showing the unrestricted standings.
+  // No signed-in user means no restriction (this page has always been
+  // public). A signed-in user's standings wait until we know how far they've
+  // watched, rather than briefly showing everything.
   const [user, setUser] = useState<AppUser | null>(null);
   const [userChecked, setUserChecked] = useState(false);
-  const [cutoff, setCutoff] = useState<number | null>(null);
+  const watch = useWatchProgress(user);
+  const watchedThrough = watch.progress?.watchedThrough ?? null;
+  const nextEpisode = watch.progress?.nextEpisode ?? null;
 
   useEffect(() => {
     const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
@@ -42,17 +45,10 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
-    if (!user) return;
-    fetch(`/api/picks/cutoff?user_id=${user.id}`)
-      .then((r) => r.json())
-      .then((d: { cutoffEpisodeNumber: number }) => setCutoff(d.cutoffEpisodeNumber));
-  }, [user]);
-
-  useEffect(() => {
     if (!userChecked) return;
-    if (user && cutoff === null) return;
+    if (user && watchedThrough === null) return;
     setLoading(true);
-    const standingsUrl = user ? `/api/standings?max_episode_number=${cutoff}` : "/api/standings";
+    const standingsUrl = user ? `/api/standings?max_episode_number=${watchedThrough}` : "/api/standings";
     Promise.all([
       fetch("/api/seasons/current").then((r) => (r.ok ? r.json() : null)),
       fetch(standingsUrl).then((r) => r.json()),
@@ -62,7 +58,7 @@ export default function HomePage() {
         setRows(standings);
       })
       .finally(() => setLoading(false));
-  }, [userChecked, user, cutoff]);
+  }, [userChecked, user, watchedThrough]);
 
   function toggleWinnerPicks() {
     const next = !winnerPicksRevealed;
@@ -88,6 +84,42 @@ export default function HomePage() {
         This is the spoiler-free landing page — just season standings, nothing about who
         scored what this week. Head to Scores for the full episode-by-episode breakdown.
       </p>
+
+      {user && watch.progress && (
+        <div className="mt-10">
+          <h2 className="font-display text-2xl font-semibold">This week</h2>
+          <div className="mt-4 rope-divider" />
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-md border border-surface2 bg-surface px-5 py-4">
+            <div>
+              <p>
+                {nextEpisode
+                  ? `Episode ${nextEpisode} has aired. Watched it yet?`
+                  : watchedThrough
+                    ? `You're caught up through Episode ${watchedThrough}.`
+                    : "No episodes have aired yet."}
+              </p>
+              <p className="mt-1 text-xs text-muted">
+                {nextEpisode
+                  ? watchedThrough
+                    ? `You're seeing results through Episode ${watchedThrough}.`
+                    : "Results stay hidden until you've watched it."
+                  : "New episodes stay hidden until you say you've watched them."}
+                {!!watchedThrough && (
+                  <button
+                    type="button"
+                    onClick={watch.undo}
+                    disabled={watch.saving}
+                    className="ml-2 underline hover:text-parchment"
+                  >
+                    Hide Episode {watchedThrough} again
+                  </button>
+                )}
+              </p>
+            </div>
+            <WatchButton watch={watch} />
+          </div>
+        </div>
+      )}
 
       <div className="mt-12">
         <h2 className="font-display text-2xl font-semibold">Season standings</h2>

@@ -14,7 +14,9 @@ import {
   getAdvantageColor,
 } from "@/lib/types";
 import { getTriggerAction } from "@/lib/eventTriggers";
+import { useWatchProgress } from "@/lib/useWatchProgress";
 import SurvivorAvatar from "@/components/SurvivorAvatar";
+import WatchButton from "@/components/WatchButton";
 
 interface PendingTransfer {
   event_id: string;
@@ -62,10 +64,7 @@ export default function EventsPage() {
   // color when a type isn't found here either.
   const [customAdvantageColors, setCustomAdvantageColors] = useState<Record<string, string>>({});
 
-  // The highest episode number this user can see events for — see
-  // lib/pickCutoff.ts. null while loading, treated as "nothing visible yet"
-  // so there's no flash of events before we know for sure.
-  const [pickCutoff, setPickCutoff] = useState<number | null>(null);
+  const watch = useWatchProgress(user);
 
   useEffect(() => {
     const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
@@ -75,13 +74,6 @@ export default function EventsPage() {
     }
     setUser(JSON.parse(raw));
   }, [router]);
-
-  useEffect(() => {
-    if (!user) return;
-    fetch(`/api/picks/cutoff?user_id=${user.id}`)
-      .then((r) => r.json())
-      .then((data: { cutoffEpisodeNumber: number }) => setPickCutoff(data.cutoffEpisodeNumber));
-  }, [user]);
 
   useEffect(() => {
     if (!user) return;
@@ -130,7 +122,8 @@ export default function EventsPage() {
   // Spoiler gate on the event log itself — applies to everyone, admins
   // included, since logging an event and viewing the resulting list are
   // separate capabilities (the admin form below stays usable regardless).
-  const eventsLocked = !currentEpisode || pickCutoff === null || currentEpisode.number > pickCutoff;
+  const watchedThrough = watch.progress?.watchedThrough ?? 0;
+  const eventsHidden = !currentEpisode || !watch.progress || currentEpisode.number > watchedThrough;
 
   const filteredEvents = useMemo(() => {
     let list = events;
@@ -261,6 +254,7 @@ export default function EventsPage() {
     // Logging an event locks that episode's picks server-side — mirror it
     // here so the "Picks are locked" badge shows without a reload.
     setEpisodes((prev) => prev.map((ep) => (ep.id === episodeId ? { ...ep, locked: true } : ep)));
+    watch.refresh(); // the first event is what makes an episode count as aired
     setWarnings(data.warnings || []);
     setPendingTransfers(data.pendingTransfers || []);
     if ((data.pendingTransfers || []).length > 0 || (data.warnings || []).length > 0) {
@@ -519,12 +513,17 @@ export default function EventsPage() {
           )}
         </div>
 
-        {eventsLocked ? (
-          <p className="mt-3 text-sm text-muted">
-            {currentEpisode
-              ? `Make your picks for Episode ${currentEpisode.number} to see what's happened.`
-              : "Loading…"}
-          </p>
+        {eventsHidden ? (
+          <div className="mt-3 flex flex-wrap items-center gap-4">
+            <p className="text-sm text-muted">
+              {!currentEpisode || !watch.progress
+                ? "Loading…"
+                : !watch.progress.nextEpisode
+                  ? `Episode ${currentEpisode.number} hasn't aired yet.`
+                  : `Episode ${currentEpisode.number} is hidden until you've watched it.`}
+            </p>
+            <WatchButton watch={watch} />
+          </div>
         ) : (
           <>
             <div className="mt-3 flex flex-wrap items-center gap-2">

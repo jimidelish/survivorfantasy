@@ -10,7 +10,9 @@ import {
   MAX_MULTIPLIER_PER_SURVIVOR,
   getAdvantageColor,
 } from "@/lib/types";
+import { useWatchProgress } from "@/lib/useWatchProgress";
 import SurvivorAvatar from "@/components/SurvivorAvatar";
+import WatchButton from "@/components/WatchButton";
 import UserPicksList, { UserPicksGroup } from "@/components/UserPicksList";
 
 interface Budget {
@@ -54,6 +56,17 @@ export default function PicksPage() {
   const [winnerPickError, setWinnerPickError] = useState<string | null>(null);
 
   const [sortBy, setSortBy] = useState<"alphabetical" | "average" | "total">("alphabetical");
+
+  const watch = useWatchProgress(user);
+  const currentEpisode = episodes.find((e) => e.id === episodeId);
+  // Everything about survivors on this page is shown as of this episode: the
+  // one before the episode being picked, or earlier if this user hasn't
+  // watched that far. Null until we know.
+  const asOfEpisode =
+    loading || !watch.progress
+      ? null
+      : Math.min(watch.progress.watchedThrough, (currentEpisode?.number ?? Infinity) - 1);
+  const [survivorsLoaded, setSurvivorsLoaded] = useState(false);
 
   const [allPicks, setAllPicks] = useState<UserPicksGroup[]>([]);
 
@@ -112,17 +125,30 @@ export default function PicksPage() {
   useEffect(() => {
     Promise.all([
       fetch("/api/episodes").then((r) => r.json()),
-      fetch("/api/survivors").then((r) => r.json()),
       fetch("/api/points?by=survivor").then((r) => r.json()),
-    ]).then(([eps, survs, stats]) => {
+    ]).then(([eps, stats]) => {
       setEpisodes(eps);
-      setSurvivors(survs);
       setStatsData(stats);
       const activeEpisode = eps.find((e: Episode) => e.is_current) || eps.find((e: Episode) => !e.locked);
       setEpisodeId(activeEpisode ? activeEpisode.id : eps[eps.length - 1]?.id || "");
       setLoading(false);
     });
   }, []);
+
+  useEffect(() => {
+    if (asOfEpisode === null) return;
+    let stale = false;
+    fetch(`/api/survivors?through_episode=${asOfEpisode}`)
+      .then((r) => r.json())
+      .then((survs) => {
+        if (stale) return;
+        setSurvivors(survs);
+        setSurvivorsLoaded(true);
+      });
+    return () => {
+      stale = true;
+    };
+  }, [asOfEpisode]);
 
   useEffect(() => {
     if (!user || !episodeId) return;
@@ -152,30 +178,27 @@ export default function PicksPage() {
       .then(setAllPicks);
   }, [user, episodeId]);
 
-  const currentEpisode = episodes.find((e) => e.id === episodeId);
+  const picksLocked =
+    !!currentEpisode &&
+    (currentEpisode.locked || currentEpisode.number <= (watch.progress?.watchedThrough ?? 0));
 
-  // A survivor's season-to-date points and per-episode average, counted only
-  // through episodes BEFORE the one currently being drafted for — and
-  // likewise, whether they count as "eliminated" for this view is based on
-  // whether that happened before this episode, not whether they're
-  // eliminated *now*. Without this, browsing/picking for a past episode
-  // would spoil eliminations that happened in later episodes. Falls back
-  // to the live eliminated flag when we don't know which episode it
-  // happened in (e.g. a manual toggle with no matching logged event).
+  // A survivor's points and per-episode average through asOfEpisode, and
+  // whether they were out by then. Falls back to the eliminated flag when we
+  // don't know which episode it happened in (e.g. a manual toggle).
   const survivorStats = useMemo(() => {
     const stats = new Map<
       string,
       { total: number; average: number; playedCount: number; eliminated: boolean }
     >();
-    if (!currentEpisode) return stats;
-    const priorEpisodes = statsData.episodes.filter((e) => e.number < currentEpisode.number);
+    if (asOfEpisode === null) return stats;
+    const priorEpisodes = statsData.episodes.filter((e) => e.number <= asOfEpisode);
     for (const s of statsData.series) {
       let total = 0;
       for (const ep of priorEpisodes) total += s.points[ep.id] || 0;
       const playedCount = priorEpisodes.length;
       const eliminated =
         s.eliminatedEpisodeNumber != null
-          ? s.eliminatedEpisodeNumber < currentEpisode.number
+          ? s.eliminatedEpisodeNumber <= asOfEpisode
           : !!s.eliminated;
       stats.set(s.id, {
         total,
@@ -185,7 +208,7 @@ export default function PicksPage() {
       });
     }
     return stats;
-  }, [statsData, currentEpisode]);
+  }, [statsData, asOfEpisode]);
 
   // Groups survivors before applying the chosen sort within each group —
   // active survivors first, then the host (who has no stats to rank by),
@@ -304,7 +327,7 @@ export default function PicksPage() {
     setSavedPicks(picks);
   }
 
-  if (loading) return <p className="text-sm text-muted">Loading roster…</p>;
+  if (loading || !survivorsLoaded) return <p className="text-sm text-muted">Loading roster…</p>;
   if (!user) return null;
 
   // Eliminated survivors are kept in the list (greyed out, sorted last) rather
@@ -396,7 +419,7 @@ export default function PicksPage() {
             </option>
           ))}
         </select>
-        {currentEpisode?.locked && (
+        {picksLocked && (
           <span className="rounded-full bg-rust/20 px-3 py-1 text-xs text-rust">
             Picks are locked for this episode
           </span>
@@ -408,13 +431,24 @@ export default function PicksPage() {
           </span>
           <button
             onClick={submit}
-            disabled={saving || !isDirty || !budget || totalUsed !== budget.budget || currentEpisode?.locked}
+            disabled={saving || !isDirty || !budget || totalUsed !== budget.budget || picksLocked}
             className="rounded-md bg-ember px-4 py-2 text-sm font-medium text-jungle transition-opacity hover:opacity-90 disabled:opacity-40"
           >
             {saving ? "Saving…" : "Save picks"}
           </button>
         </div>
       </div>
+
+      {currentEpisode && watch.progress?.nextEpisode && watch.progress.nextEpisode < currentEpisode.number && (
+        <div className="mt-6 flex flex-wrap items-center gap-4 rounded-md border border-gold/30 bg-surface px-5 py-4">
+          <p className="text-sm text-muted">
+            {watch.progress.watchedThrough
+              ? `Survivor cards are only up to date through Episode ${watch.progress.watchedThrough}.`
+              : "Survivor cards show how everyone started the season."}
+          </p>
+          <WatchButton watch={watch} />
+        </div>
+      )}
 
       {user.is_handicap && (
         <div className="mt-6 rounded-md border border-gold/30 bg-surface px-5 py-4">
@@ -439,7 +473,7 @@ export default function PicksPage() {
               <span className="text-sm text-muted">
                 {totalUsed}/{budget.budget} multiplier points used
               </span>
-              {Object.keys(picks).length > 0 && !currentEpisode?.locked && (
+              {Object.keys(picks).length > 0 && !picksLocked && (
                 <button
                   type="button"
                   onClick={() => setPicks({})}
@@ -457,9 +491,10 @@ export default function PicksPage() {
           </div>
           {budget.bonus > 0 && (
             <p className="mt-3 text-xs text-gold">
-              +{budget.bonus} bonus multiplier{budget.bonus > 1 ? "s" : ""} — you trailed the
-              leader by {budget.leaderPoints - budget.userPoints} points after episode{" "}
-              {budget.previousEpisodeNumber}.
+              +{budget.bonus} bonus multiplier{budget.bonus > 1 ? "s" : ""} for trailing the leader
+              {(budget.previousEpisodeNumber ?? 0) <= (watch.progress?.watchedThrough ?? 0)
+                ? ` by ${budget.leaderPoints - budget.userPoints} points after episode ${budget.previousEpisodeNumber}.`
+                : "."}
             </p>
           )}
           {Object.keys(picks).length > 0 && (
@@ -478,7 +513,7 @@ export default function PicksPage() {
                     <button
                       type="button"
                       onClick={() => adjust(survivorId, -1)}
-                      disabled={currentEpisode?.locked}
+                      disabled={picksLocked}
                       className="h-5 w-5 rounded-full border border-surface2 text-xs disabled:opacity-30"
                       aria-label={`Decrease ${survivor.name} multiplier`}
                     >
@@ -490,7 +525,7 @@ export default function PicksPage() {
                     <button
                       type="button"
                       onClick={() => adjust(survivorId, 1)}
-                      disabled={!canIncrease || currentEpisode?.locked}
+                      disabled={!canIncrease || picksLocked}
                       className="h-5 w-5 rounded-full border border-surface2 text-xs disabled:opacity-30"
                       aria-label={`Increase ${survivor.name} multiplier`}
                     >
@@ -587,7 +622,7 @@ export default function PicksPage() {
                         <button
                           type="button"
                           onClick={() => adjust(s.id, -1)}
-                          disabled={eliminatedForEpisode || multiplier === 0 || currentEpisode?.locked}
+                          disabled={eliminatedForEpisode || multiplier === 0 || picksLocked}
                           className="h-7 w-7 rounded-full border border-surface2 text-sm disabled:opacity-30"
                           aria-label={`Decrease ${s.name} multiplier`}
                         >
@@ -599,7 +634,7 @@ export default function PicksPage() {
                         <button
                           type="button"
                           onClick={() => adjust(s.id, 1)}
-                          disabled={eliminatedForEpisode || !canIncrease || currentEpisode?.locked}
+                          disabled={eliminatedForEpisode || !canIncrease || picksLocked}
                           className="h-7 w-7 rounded-full border border-surface2 text-sm disabled:opacity-30"
                           aria-label={`Increase ${s.name} multiplier`}
                         >
@@ -666,7 +701,7 @@ export default function PicksPage() {
       <div className="mt-8 flex items-center gap-4">
         <button
           onClick={submit}
-          disabled={saving || !isDirty || !budget || totalUsed !== budget.budget || currentEpisode?.locked}
+          disabled={saving || !isDirty || !budget || totalUsed !== budget.budget || picksLocked}
           className="rounded-md bg-ember px-6 py-3 font-medium text-jungle transition-opacity hover:opacity-90 disabled:opacity-40"
         >
           {saving ? "Saving…" : "Save picks"}

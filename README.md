@@ -203,19 +203,17 @@ losing history. `user_episode_points_with_winner_pick` /
 `user_season_points_with_winner_pick` add the bonus back in, and are what
 Scores and Home actually display as real standings.
 
-### Pick cutoff (spoiler protection)
+### "I've watched it" (spoiler protection)
 
-If you fall behind on watching and haven't made your picks for an episode
-yet, the site hides that episode's results from you until you do — on
-Episode Events, Scores, and Home — so a faster-moving friend logging
-events or climbing the standings doesn't spoil what happened. Your cutoff
-is the latest episode you've made picks for, counted only **contiguously
-from Episode 1**: if you skip picking for one episode, everything after it
-stays hidden too, even if you went ahead and picked a later one — seeing
-that later data would leak that the skipped episode already aired. Signed
-out or haven't picked at all yet? You just see nothing restricted beyond
-what's always been public (Home/Scores) or nothing at all (Episode
-Events' event list).
+Everyone picks before an episode airs, but not everyone watches it at the
+same time. So a signed-in user only sees results up to the last episode
+they've marked as watched, with the **I've watched Episode N** button on
+Home, Scores, Episode Events and My Picks. It appears once an episode has
+aired (its picks are locked or something has been logged), goes one
+episode at a time, and can be undone on Home. Making picks doesn't reveal
+anything, and missing an episode's picks doesn't block you. Once you've
+marked an episode watched you can't change its picks, even if an admin
+unlocks it. Signed-out visitors see Home and Scores unrestricted.
 
 ---
 
@@ -223,14 +221,15 @@ Events' event list).
 
 - **Home (`/`)** — deliberately spoiler-free: a welcome message and only
   season-to-date standings. No per-episode breakdown, no survivor status.
-  If you're signed in and behind on making picks, standings are also capped
-  to episodes you've actually picked for — see "Pick cutoff" below.
+  If you're signed in, standings only count episodes you've marked as
+  watched, from the "This week" section at the top.
 - **My Picks (`/picks`)** — pick an episode, see your multiplier budget (with
   an explanation if you're getting a trailing-leader bonus), and assign
   multipliers to survivors. Each survivor card doubles as the "who's still
   in" reference: tribe history, season points, per-episode average, and any
   active advantages (Shot in the Dark included) as colored tags, right next
-  to the stepper. Tribe history shows every tribe a survivor has been
+  to the stepper — all as of the episode before the one you're picking, or
+  the last one you've watched if that's earlier. Tribe history shows every tribe a survivor has been
   assigned to, in order — past ones struck through, only the current one
   not, updating automatically every time an admin reassigns them (see
   Assign Tribes below). The host (e.g. Jeff Probst) is pickable too, tagged
@@ -248,18 +247,17 @@ Events' event list).
   weekly multiplier budget.
 - **Scores (`/scores`)** — one page, toggle between a stacked bar chart of
   points **by player** or **by survivor**, each bar segmented by episode, plus
-  a sorted totals list below. If you're signed in and behind on picks, any
-  episode beyond your pick cutoff (see below) — and anything it would
+  a sorted totals list below. If you're signed in, any
+  episode you haven't marked as watched — and anything it would
   reveal, including an elimination that happened there — is left out of
   the chart, the per-episode filter, and the totals, with a note showing
   which episode you're currently caught up through.
 - **Episode Events (`/events`)** — open to every signed-in user, but
   logging is admin-only. Non-admins pick an episode and see a read-only
-  "Events this episode" list — unless that episode is beyond their pick
-  cutoff (see below), in which case the list is replaced with a prompt to
-  make their picks first; this applies to admins too, separately from their
-  ability to log events, which always stays available regardless of their
-  own cutoff. Admins get that list (cutoff permitting) plus the full
+  "Events this episode" list — unless they haven't marked that episode as
+  watched, in which case the list is replaced with the button to do so;
+  this applies to admins too, separately from their ability to log events,
+  which always stays available. Admins get that list plus the full
   logging UI:
   checkboxes for survivors (photo + name, eliminated ones shown greyed out
   but still selectable) and for event types (grouped by category) —
@@ -386,13 +384,13 @@ app/
                                              photos — powers My Picks' handicap-only "Other players'
                                              picks" panel and Admin's "Picks by user" (same component)
     picks/budget/                      Compute a user's multiplier budget
-    picks/cutoff/                        A user's spoiler cutoff episode number (lib/pickCutoff.ts)
+    watched/                             Get/move how far a user has watched (lib/watchProgress.ts)
     winner-pick/                        Get/set a user's winner pick (current season)
     winner-pick/all/                      Every user's winner pick for the current season, with
                                              survivor photo — powers Home's spoiler-gated section
     points/                              Per-episode points, by user or survivor
     standings/                            Season-to-date leaderboard (optional ?max_episode_number=
-                                             for Home's spoiler cutoff)
+                                             to stop at the last watched episode)
     users/                                  Name-based login
     admin/verify-password/                    Shared admin passphrase check
     admin/survivors-csv/                     Season Setup CSV upload
@@ -409,7 +407,8 @@ lib/
   supabaseAdmin.ts        Server-only Supabase client (service role key)
   currentSeason.ts          Resolves "current" = highest season number
   multiplierBudget.ts         Computes base 7 + behind-leader bonus
-  pickCutoff.ts                  A user's spoiler cutoff episode number (contiguous from Ep 1)
+  watchProgress.ts               How far a user has watched; useWatchProgress.ts is the client hook
+  rewindSurvivors.ts             Survivors as they stood after an earlier episode
   csvFilenames.ts                Parses season number out of CSV filenames
   eventTriggers.ts                 The 21 standard trigger events + what each does
   triggerEngine.ts                   Applies/reverses a trigger's effect on a survivor

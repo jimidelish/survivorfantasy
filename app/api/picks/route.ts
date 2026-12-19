@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
 import { MAX_MULTIPLIER_PER_SURVIVOR } from "@/lib/types";
 import { computeMultiplierBudget } from "@/lib/multiplierBudget";
+import { getWatchProgress } from "@/lib/watchProgress";
 
 export const dynamic = "force-dynamic";
 
@@ -61,7 +62,7 @@ export async function POST(req: NextRequest) {
 
   const { data: episode, error: episodeError } = await supabaseAdmin
     .from("episodes")
-    .select("id, locked")
+    .select("id, number, locked")
     .eq("id", episode_id)
     .single();
 
@@ -71,6 +72,16 @@ export async function POST(req: NextRequest) {
   if (episode.locked) {
     return NextResponse.json(
       { error: "Picks are locked for this episode." },
+      { status: 403 }
+    );
+  }
+
+  // Even if an admin unlocks it, you can't pick once you've seen the results.
+  const watch = await getWatchProgress(user_id);
+  if (watch.error) return NextResponse.json({ error: watch.error }, { status: 500 });
+  if (watch.progress && episode.number <= watch.progress.watchedThrough) {
+    return NextResponse.json(
+      { error: "You've marked this episode as watched, so its picks can't be changed." },
       { status: 403 }
     );
   }
