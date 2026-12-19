@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Oswald, Work_Sans } from "next/font/google";
 import "./globals.css";
 import NavBar from "@/components/NavBar";
@@ -26,6 +27,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="font-body min-h-screen bg-jungle text-parchment">
         <NavBar />
         <main className="mx-auto max-w-5xl px-6 py-10">{children}</main>
+        <footer className="mx-auto max-w-5xl px-6 pb-8 text-xs text-muted">
+          <Link href="/privacy" className="hover:text-gold">
+            Privacy
+          </Link>
+        </footer>
       </body>
     </html>
   );
