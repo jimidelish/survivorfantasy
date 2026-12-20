@@ -10,6 +10,7 @@ const SECTIONS: { heading: string; text: string[] }[] = [
     text: [
       "If you sign in with Google, we receive your name, email address, profile picture and Google account ID. We use them only to sign you in and recognise you next time. New players start with their Google first name as their player name, and can change it.",
       "We can't see your Google password, contacts, email or files.",
+      "If you choose a password instead, we keep only a scrambled version of it that nobody can read, admins included.",
     ],
   },
   {
@@ -21,7 +22,7 @@ const SECTIONS: { heading: string; text: string[] }[] = [
   {
     heading: "Who can see it",
     text: [
-      "People in your games can see your player name, scores and picks. Signed-in players can see rule votes after casting their own. Admins can see every game. Until you connect Google, your player name also appears on the sign-in page. Your email address and Google picture aren't shown to other players.",
+      "People in your games can see your player name, scores and picks. Signed-in players can see rule votes after casting their own. Admins can see every game. Unless you connect Google, your player name also appears on the sign-in page. Your email address and Google picture aren't shown to other players.",
       "We don't sell your information or use it for advertising. It's stored with Supabase (database and sign-in), and the site runs on Vercel. Some survivor photos load from other websites.",
     ],
   },

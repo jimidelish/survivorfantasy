@@ -77,6 +77,7 @@ export async function GET(req: NextRequest) {
     .select("id")
     .maybeSingle();
   if (!connected) return back("error=bad_link");
+  await supabaseAdmin.from("player_passwords").delete().eq("user_id", connected.id);
   await supabaseAdmin.from("player_links").delete().eq("token_hash", hash);
   return back("signed_in=1", connected.id);
 }

@@ -374,12 +374,15 @@ unlocks it. Signed-out visitors only see scores by survivor.
   late passes a season let you choose your own before you watch. Season 51
   keeps its old rules. The numbers are in `lib/seasonRules.ts`.
 - **Mark the finale** in Admin > Season Control before anyone picks for it.
-- **Sign-in is moving to Google.** Each existing player connects a Google
-  account once, through a personal link from Admin > Players, and keeps their
+- **Signing in.** Each existing player connects a Google account or sets their
+  own password, through a personal link from Admin > Players, and keeps their
   picks, scores and votes. Until then they can still pick their name, and
-  admins still need the shared `ADMIN_ACCESS_PASSWORD`. After connecting, only
-  that Google account can sign in as them. The server works out who's asking
-  from a 90-day signed cookie (`lib/session.ts`), never from what the browser
+  admins still need the shared `ADMIN_ACCESS_PASSWORD`. Afterwards, only that
+  Google account or password signs in as them. Forgotten passwords are reset
+  with a new personal link. Ten wrong tries pause sign-in for that player for
+  15 minutes. New players joining through a join link use Google. The server
+  works out who's asking from a 90-day signed cookie (`lib/session.ts`), never
+  from what the browser
   says. The Google client ID and secret live in Supabase (Authentication >
   Providers > Google). Put the same two in Vercel as `GOOGLE_CLIENT_ID` and
   `GOOGLE_CLIENT_SECRET` and Google sends people straight back to this site,
@@ -442,7 +445,8 @@ app/
     users/                                  Players who still sign in by name
     session/                                 Who's signed in; sign in by name/password; sign out
     auth/google/, auth/callback/              Google sign-in, there and back
-    admin/player-links/                       Personal links for connecting Google
+    admin/player-links/                       Personal links for connecting Google or setting a password
+    player-password/                          Sets a player's own password, using their personal link
     admin/survivors-csv/                     Season Setup CSV upload
     admin/event-types/                        Scoring Guide's "add event type" (upserts on category+subcategory+name)
     admin/event-types/[id]/                      Scoring Guide's inline point-value edit, and remove (soft-delete)

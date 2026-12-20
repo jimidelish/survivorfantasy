@@ -39,15 +39,19 @@ deployed on Vercel's free tier, connected to a GitHub repo for auto-deploy on pu
   `backup_20261219`.
 - **Sign-in** (`lib/session.ts`): a signed httpOnly cookie holds the user id
   and how they proved it. `google` = the Google account connected to that
-  user (`users.auth_user_id`); `name` and `password` (shared
+  user (`users.auth_user_id`); `own` = a password the player set
+  (`player_passwords`, `lib/playerPasswords.ts`: scrypt hash, 10 tries then 15
+  minutes off; resetting it ends its sessions); `name` and `password` (shared
   `ADMIN_ACCESS_PASSWORD`, admins only) are the old ways in and stop working
-  for a user the moment they connect Google. Supabase Auth is only used for
+  for a user the moment they do either. Supabase Auth is only used for
   the Google handshake (`lib/googleAuth.ts`, `/api/auth/*`), which goes straight
   to Google when `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` are set, otherwise
   through Supabase, with the same `auth_user_id` either way; the app never
   uses Supabase's own sessions. Existing players connect through a one-time
   personal link from Admin > Players (`player_links`, hash only, token after
-  the `#` in `/connect#...`). Once everyone has connected, the name/password
+  the `#` in `/connect#...`), where they connect Google or set a password. Only
+  the link may set one, since anyone can sign in by name until then. Once
+  everyone has done one or the other, the name/password
   path in `POST /api/session` and the login page list can be deleted.
   **Every route that changes shared data starts with
   `await requireAdmin(req)`; every route that reads or writes one player's

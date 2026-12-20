@@ -7,7 +7,7 @@ import { storeUser } from "@/lib/currentUser";
 import AccountPanel from "@/components/AccountPanel";
 import GoogleButton from "@/components/GoogleButton";
 
-type ListedPlayer = Pick<AppUser, "id" | "name" | "is_admin">;
+type ListedPlayer = Pick<AppUser, "id" | "name" | "is_admin"> & { has_password: boolean };
 
 const ERRORS: Record<string, string> = {
   signed_out: "Please sign in again.",
@@ -27,8 +27,8 @@ export default function LoginPage() {
   const [google, setGoogle] = useState(false);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState("");
-  const [pendingAdmin, setPendingAdmin] = useState<ListedPlayer | null>(null);
-  const [adminPassword, setAdminPassword] = useState("");
+  const [pending, setPending] = useState<ListedPlayer | null>(null);
+  const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -82,9 +82,9 @@ export default function LoginPage() {
 
   function pick(player: ListedPlayer) {
     setError("");
-    if (player.is_admin) {
-      setPendingAdmin(player);
-      setAdminPassword("");
+    if (player.is_admin || player.has_password) {
+      setPending(player);
+      setPassword("");
     } else {
       signIn(player);
     }
@@ -121,38 +121,50 @@ export default function LoginPage() {
 
       {current ? (
         <AccountPanel user={current} onChange={setCurrent} />
-      ) : pendingAdmin ? (
+      ) : pending ? (
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            signIn(pendingAdmin, adminPassword);
+            signIn(pending, password);
           }}
           className="mt-6 space-y-3"
         >
           <p className="text-sm text-muted">
-            <span className="text-gold">{pendingAdmin.name}</span> is an admin account. Enter the
-            admin password to continue.
+            {pending.has_password ? (
+              <>
+                Enter the password for <span className="text-gold">{pending.name}</span>. Forgot it?
+                Ask an admin for a new personal link.
+              </>
+            ) : (
+              <>
+                <span className="text-gold">{pending.name}</span> is an admin account. Enter the
+                admin password to continue.
+              </>
+            )}
           </p>
+          {/* So password managers know whose password this is. */}
+          <input type="text" autoComplete="username" value={pending.name} readOnly hidden />
           <input
             type="password"
-            value={adminPassword}
-            onChange={(e) => setAdminPassword(e.target.value)}
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
             autoFocus
-            aria-label="Admin password"
-            placeholder="Admin password"
+            aria-label="Password"
+            placeholder="Password"
             className="w-full rounded-md border border-surface2 bg-surface px-4 py-3 text-parchment placeholder:text-muted focus:border-gold"
           />
           <div className="flex gap-2">
             <button
               type="submit"
-              disabled={busy || !adminPassword}
+              disabled={busy || !password}
               className="rounded-md bg-ember px-5 py-3 font-medium text-jungle hover:opacity-90 disabled:opacity-40"
             >
-              {busy ? "Checking…" : "Unlock"}
+              {busy ? "Checking…" : "Sign in"}
             </button>
             <button
               type="button"
-              onClick={() => setPendingAdmin(null)}
+              onClick={() => setPending(null)}
               className="rounded-md border border-surface2 px-5 py-3 text-sm text-muted hover:border-gold/50"
             >
               Back
@@ -171,7 +183,7 @@ export default function LoginPage() {
               {google && <div className="mt-8 rope-divider" />}
               <p className="mt-6 text-sm text-muted">
                 {google
-                  ? "Haven't connected Google yet? Pick your name for now. An admin can send you a personal link to connect it."
+                  ? "Not using Google? Pick your name. An admin can send you a personal link to set a password or connect Google."
                   : "Pick your name."}
               </p>
               <ul className="mt-4 space-y-2">

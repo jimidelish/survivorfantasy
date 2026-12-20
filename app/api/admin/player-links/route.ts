@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
 import { newToken } from "@/lib/googleAuth";
+import { usersWithPasswords } from "@/lib/playerPasswords";
 import { requireAdmin } from "@/lib/session";
 
-// Personal links that connect an existing player to their Google account,
-// from Admin > Players.
+// Personal links that let an existing player connect Google or set their own
+// password, from Admin > Players. A new one is also how a password is reset.
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
@@ -16,8 +17,13 @@ export async function GET(req: NextRequest) {
     .select("id, name, is_admin, auth_user_id")
     .order("name", { ascending: true });
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  const withPassword = await usersWithPasswords();
   return NextResponse.json(
-    data.map(({ auth_user_id, ...user }) => ({ ...user, connected: !!auth_user_id }))
+    data.map(({ auth_user_id, ...user }) => ({
+      ...user,
+      connected: !!auth_user_id,
+      has_password: withPassword.has(user.id),
+    }))
   );
 }
 

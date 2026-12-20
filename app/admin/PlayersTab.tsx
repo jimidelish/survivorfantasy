@@ -7,9 +7,10 @@ interface Player {
   name: string;
   is_admin: boolean;
   connected: boolean;
+  has_password: boolean;
 }
 
-// Who has connected Google, and personal links for those who haven't.
+// How each player signs in, and personal links for those not on Google.
 export default function PlayersTab() {
   const [players, setPlayers] = useState<Player[] | null>(null);
   const [link, setLink] = useState<{ player: Player; url: string; copied: boolean } | null>(null);
@@ -44,9 +45,10 @@ export default function PlayersTab() {
   return (
     <div>
       <p className="text-sm text-muted">
-        A personal link connects a player to their Google account and keeps their picks, scores and
-        votes. Each link works once, and making a new one cancels the last. Only send a link to the
-        person it&apos;s for.
+        Through a personal link, a player connects Google or sets their own password, and keeps
+        their picks, scores and votes. Until then, anyone can sign in as them by picking their
+        name. Each link works once, and making a new one cancels the last. Only send a link to the
+        person it&apos;s for. If someone forgets their password, send them a new link.
       </p>
       {error && <p className="mt-4 text-sm text-ember">{error}</p>}
       {link && (
@@ -73,13 +75,22 @@ export default function PlayersTab() {
             {p.connected ? (
               <span className="text-xs text-muted">Google connected</span>
             ) : (
-              <button
-                type="button"
-                onClick={() => makeLink(p)}
-                className="rounded-full border border-gold/50 px-3 py-1 text-xs text-gold hover:bg-gold/10"
-              >
-                Copy personal link
-              </button>
+              <span className="flex items-center gap-3">
+                {p.has_password ? (
+                  <span className="text-xs text-muted">Password set</span>
+                ) : p.is_admin ? (
+                  <span className="text-xs text-rust">Shared admin password</span>
+                ) : (
+                  <span className="text-xs text-rust">Name only</span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => makeLink(p)}
+                  className="rounded-full border border-gold/50 px-3 py-1 text-xs text-gold hover:bg-gold/10"
+                >
+                  {p.has_password ? "Copy reset link" : "Copy personal link"}
+                </button>
+              </span>
             )}
           </li>
         ))}

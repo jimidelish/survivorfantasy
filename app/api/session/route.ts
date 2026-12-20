@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
+import { checkPassword, getPasswordHash } from "@/lib/playerPasswords";
 import { endSession, getSessionUser, requireUser, safeEqual, startSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -9,8 +10,9 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({ user: await getSessionUser(req) });
 }
 
-// Signs in someone who hasn't connected a Google account yet: players by
-// name, admins with the shared admin password. Body: { user_id, password? }
+// Signs in someone who hasn't connected Google: with their own password if
+// they've set one, otherwise players by name and admins with the shared admin
+// password. Body: { user_id, password? }
 export async function POST(req: NextRequest) {
   const { user_id, password } = await req.json();
   const { data: user } = await supabaseAdmin
@@ -22,7 +24,11 @@ export async function POST(req: NextRequest) {
   if (user.auth_user_id) {
     return NextResponse.json({ error: `${user.name} signs in with Google.` }, { status: 403 });
   }
-  if (user.is_admin) {
+  const passwordHash = await getPasswordHash(user.id);
+  if (passwordHash) {
+    const wrong = await checkPassword(user.id, String(password ?? ""));
+    if (wrong) return NextResponse.json({ error: wrong.error }, { status: wrong.status });
+  } else if (user.is_admin) {
     const expected = process.env.ADMIN_ACCESS_PASSWORD;
     if (!expected) {
       return NextResponse.json({ error: "Admin password isn't configured." }, { status: 500 });
@@ -33,7 +39,12 @@ export async function POST(req: NextRequest) {
   }
   const { auth_user_id: _, ...sessionUser } = user;
   const res = NextResponse.json({ user: sessionUser });
-  startSession(res, user.id, user.is_admin ? "password" : "name");
+  startSession(
+    res,
+    user.id,
+    passwordHash ? "own" : user.is_admin ? "password" : "name",
+    passwordHash
+  );
   return res;
 }
 

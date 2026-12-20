@@ -39,7 +39,8 @@ create table if not exists users (
   created_at timestamptz not null default now()
 );
 
--- One unused personal link per player, for connecting Google. Only a hash of
+-- One unused personal link per player, for connecting Google or setting their
+-- own password. Only a hash of
 -- the link's token is kept. Deleted once used.
 create table if not exists player_links (
   user_id uuid primary key references users(id) on delete cascade,
@@ -48,6 +49,18 @@ create table if not exists player_links (
 );
 
 alter table player_links enable row level security; -- server only
+
+-- Passwords players chose for themselves, instead of connecting Google. Only a
+-- salted hash is kept. Ten wrong tries in a row pause sign-in for 15 minutes.
+create table if not exists player_passwords (
+  user_id uuid primary key references users(id) on delete cascade,
+  password_hash text not null,
+  failed_attempts int not null default 0,
+  locked_until timestamptz,
+  updated_at timestamptz not null default now()
+);
+
+alter table player_passwords enable row level security; -- server only
 
 -- ============================================================
 -- TRIBES
