@@ -3,14 +3,24 @@
 import { useEffect, useMemo, useState } from "react";
 import { AppUser, EventType, LOCAL_STORAGE_KEY } from "@/lib/types";
 import { isProtectedEvent } from "@/lib/eventTriggers";
-import { ADVANTAGES_CATEGORY, groupByCategory } from "@/lib/eventCategories";
+import {
+  ADVANTAGES_CATEGORY,
+  eventLabel,
+  groupByCategory,
+  groupBySubcategory,
+} from "@/lib/eventCategories";
 import CategoryLabel from "@/components/CategoryLabel";
+import SubcategoryPill from "@/components/SubcategoryPill";
 
 interface NewTypeDraft {
   tempId: string;
+  subcategory: string;
   name: string;
   pointValue: string;
 }
+
+type NewTypeInput = Omit<NewTypeDraft, "tempId">;
+const EMPTY_INPUT: NewTypeInput = { subcategory: "", name: "", pointValue: "" };
 
 export default function ScoringPage() {
   const [user, setUser] = useState<AppUser | null>(null);
@@ -27,9 +37,7 @@ export default function ScoringPage() {
   const [pendingRemovals, setPendingRemovals] = useState<Set<string>>(new Set());
 
   const [editingCategory, setEditingCategory] = useState<string | null>(null);
-  const [newTypeInput, setNewTypeInput] = useState<Record<string, { name: string; pointValue: string }>>(
-    {}
-  );
+  const [newTypeInput, setNewTypeInput] = useState<Record<string, NewTypeInput>>({});
   const [actionError, setActionError] = useState<string | null>(null);
 
   const [addAdvantageOpen, setAddAdvantageOpen] = useState(false);
@@ -54,9 +62,6 @@ export default function ScoringPage() {
 
   useEffect(refresh, []);
 
-  // Within a category, keep the API's own ordering
-  // (highest point value first) rather than re-sorting alphabetically —
-  // this is a "how do I score the most points" reference, not a lookup list.
   const grouped = useMemo(() => groupByCategory(eventTypes), [eventTypes]);
 
   function setPendingValue(id: string, value: number | undefined) {
@@ -95,7 +100,12 @@ export default function ScoringPage() {
         fetch("/api/admin/event-types", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ category, name: d.name, point_value: Number(d.pointValue) }),
+          body: JSON.stringify({
+            category,
+            subcategory: d.subcategory,
+            name: d.name,
+            point_value: Number(d.pointValue),
+          }),
         })
       )
     );
@@ -151,9 +161,9 @@ export default function ScoringPage() {
     });
   }
 
-  function updateNewTypeInput(category: string, field: "name" | "pointValue", value: string) {
+  function updateNewTypeInput(category: string, field: keyof NewTypeInput, value: string) {
     setNewTypeInput((prev) => {
-      const current = prev[category] ?? { name: "", pointValue: "" };
+      const current = prev[category] ?? EMPTY_INPUT;
       return { ...prev, [category]: { ...current, [field]: value } };
     });
   }
@@ -177,10 +187,19 @@ export default function ScoringPage() {
       ...prev,
       [category]: [
         ...(prev[category] ?? []),
-        { tempId: crypto.randomUUID(), name, pointValue: input.pointValue },
+        {
+          tempId: crypto.randomUUID(),
+          subcategory: input.subcategory.trim(),
+          name,
+          pointValue: input.pointValue,
+        },
       ],
     }));
-    setNewTypeInput((prev) => ({ ...prev, [category]: { name: "", pointValue: "" } }));
+    // Keeps the subcategory, since adding several to one is common.
+    setNewTypeInput((prev) => ({
+      ...prev,
+      [category]: { ...EMPTY_INPUT, subcategory: input.subcategory },
+    }));
   }
 
   function unstageNewType(category: string, tempId: string) {
@@ -277,28 +296,35 @@ export default function ScoringPage() {
                 </div>
               </div>
               <div className="mt-3 rope-divider" />
-              <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                {types.map((t) => (
-                  <ScoringRow
-                    key={t.id}
-                    eventType={t}
-                    editable={editing}
-                    pendingValue={pendingEdits[t.id]}
-                    onChange={setPendingValue}
-                    pendingName={pendingNames[t.id]}
-                    onChangeName={setPendingName}
-                    onToggleRemove={editing ? () => toggleRemoval(t.id) : undefined}
-                    pendingRemoval={pendingRemovals.has(t.id)}
-                    isProtected={isProtectedEvent(t.category, t.name)}
-                  />
-                ))}
+              {groupBySubcategory(category, types).map(([sub, items]) => (
+                <div key={sub} className="mt-4">
+                  {sub && <SubcategoryPill category={category} name={sub} />}
+                  <div className={`grid gap-2 sm:grid-cols-2 lg:grid-cols-3 ${sub ? "mt-2" : ""}`}>
+                    {items.map((t) => (
+                      <ScoringRow
+                        key={t.id}
+                        eventType={t}
+                        editable={editing}
+                        pendingValue={pendingEdits[t.id]}
+                        onChange={setPendingValue}
+                        pendingName={pendingNames[t.id]}
+                        onChangeName={setPendingName}
+                        onToggleRemove={editing ? () => toggleRemoval(t.id) : undefined}
+                        pendingRemoval={pendingRemovals.has(t.id)}
+                        isProtected={isProtectedEvent(t)}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ))}
+              <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {newDrafts.map((d) => (
                   <div
                     key={d.tempId}
                     className="flex items-center justify-between gap-3 rounded-md border border-gold/50 bg-surface px-4 py-3"
                   >
                     <span className="text-sm text-parchment">
-                      {d.name} <span className="ml-1 text-[10px] text-gold">new</span>
+                      {eventLabel(d)} <span className="ml-1 text-[10px] text-gold">new</span>
                     </span>
                     <div className="flex shrink-0 items-center gap-2">
                       <span className="font-display text-sm text-gold">{d.pointValue}</span>
@@ -317,6 +343,21 @@ export default function ScoringPage() {
 
               {editing && (
                 <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-dashed border-surface2 px-4 py-3">
+                  <input
+                    placeholder="Subcategory (optional)"
+                    aria-label="Subcategory (optional)"
+                    list="scoring-subcategories"
+                    value={input?.subcategory ?? ""}
+                    onChange={(e) => updateNewTypeInput(category, "subcategory", e.target.value)}
+                    className="w-56 rounded-md border border-surface2 bg-surface2 px-3 py-1.5 text-sm"
+                  />
+                  <datalist id="scoring-subcategories">
+                    {groupBySubcategory(category, types)
+                      .filter(([sub]) => sub)
+                      .map(([sub]) => (
+                        <option key={sub} value={sub} />
+                      ))}
+                  </datalist>
                   <input
                     placeholder="New event name"
                     value={input?.name ?? ""}
@@ -651,7 +692,7 @@ function RemoveAdvantageTab({ onClose, onRemoved }: { onClose: () => void; onRem
     if (!selected) return;
     const holders = selectedType?.activeHolders ?? 0;
     const confirmed = window.confirm(
-      `Remove "${selected}"? This retires it and its "- Obtains"/"- Uses" event types from ` +
+      `Remove "${selected}"? This retires it and its Obtains and Uses events from ` +
         `future logging. Past events that already used it keep their recorded points.` +
         (holders > 0
           ? ` ${holders} survivor${holders > 1 ? "s" : ""} currently hold${

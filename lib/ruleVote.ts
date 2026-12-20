@@ -6,6 +6,8 @@
 // Option ids are what's saved in rule_votes — labels can be reworded freely,
 // but changing an id orphans votes already cast for it.
 
+import { eventLabel } from "./eventCategories";
+
 export interface FollowUp {
   id: string;
   label: string;
@@ -195,61 +197,67 @@ const QUESTIONS = VOTE_SECTIONS.flatMap((s) => s.questions);
 // based on.
 export const VOTE_SEASON_NUMBER = 51;
 
-// event name -> suggested value, based on how often each event was logged that
-// season. Anything not listed is suggested to stay the same.
+// event (as eventLabel writes it) -> suggested value, based on how often each
+// event was logged that season. Anything not listed is suggested to stay the
+// same.
 const SUGGESTED_VALUES: Record<string, number> = {
-  "Extra Vote - Obtains": 8,
-  "Finds Advantage Clue": 8,
+  "Obtains: Extra Vote": 8,
+  "Finds Clue": 8,
   "Helps to Obtain Advantage": 8,
-  "Hidden Immunity Idol - Uses": 15,
-  "Safety Without Choice - Uses": 15,
-  "Tethered Idol - Uses": 15,
-  "Block a Vote - Uses": 15,
-  "Idol Nullifier - Uses": 15,
-  "Knowledge is Power - Uses": 15,
-  "Steal a Vote - Uses": 15,
-  "Beware Advantage - Finds": 5,
-  "Beware Advantage - Accepts": 5,
-  "Beware Advantage - Completes": 10,
-  "Team Challenge - Win": 3,
-  "Eliminated - Voted Out": 10,
-  "Loses their vote": 5,
+  "Uses: Hidden Immunity Idol": 15,
+  "Uses: Safety Without Choice": 15,
+  "Uses: Tethered Idol": 15,
+  "Uses: Block a Vote": 15,
+  "Uses: Idol Nullifier": 15,
+  "Uses: Knowledge is Power": 15,
+  "Uses: Steal a Vote": 15,
+  "Beware Advantage: Finds": 5,
+  "Beware Advantage: Accepts": 5,
+  "Beware Advantage: Completes": 10,
+  "Wins Challenge: Team": 3,
+  "Eliminated: Voted Out": 10,
+  "Loses their Vote": 5,
   "Is Impressed": 3,
-  "Touches their Shoulders": 3,
-  'Jeffism - "All the Fixins"': 5,
-  'Jeffism - "That\'s How You Do It"': 5,
-  'Jeffism - "This is why you never give up on survivor"': 6,
-  'Jeffism - "Otherwise Known as the Losers"': 7,
+  "Touches their Shoulder": 3,
+  'Jeffism: "All the fixins"': 5,
+  'Jeffism: "That\'s how you do it"': 5,
+  'Jeffism: "This is why you never give up"': 6,
+  'Jeffism: "Otherwise known as the losers"': 7,
   Cries: 2,
   "Rolls Eyes": 2,
   "Trips or Falls": 8,
-  "Pukes/Diarrhea": 10,
+  Pukes: 10,
+  "Has Diarrhea": 10,
   "Leads Yoga or Activity": 8,
-  "Mentions Family or Partner": 2,
-  "Mentions Resume or My Game": 2,
-  "Mentions Alliance Name": 2,
+  "Mentions Person: Family or Partner": 2,
+  "Mentions Game: Resume": 2,
+  "Mentions Game: My Game": 2,
+  "Mentions Game: Alliance Name": 2,
   Swears: 1,
-  "Mentions Occupation": 2,
-  "Mentions Episode Title": 8,
+  "Mentions Identity: Occupation": 2,
+  "Episode Title": 8,
   "Reads Tree Mail": 3,
-  "Mentions Line in the Sand": 6,
-  "Mentions Race / Sexual Orientation": 5,
+  "Line in the Sand": 6,
+  "Mentions Identity: Race": 5,
+  "Mentions Identity: Sexual Orientation": 5,
   "Mentions Anxiety": 6,
-  "Mentions Rival or Annoyance with Rival": 6,
-  "Mentions Astrology": 8,
-  "Mentions Target on my back": 7,
+  "Mentions Person: Rival": 6,
+  "Mentions Identity: Astrology": 8,
+  "Target on my Back": 7,
 };
 
 export interface VoteEvent {
   id: string;
   category: string;
+  subcategory: string;
   name: string;
   point_value: number;
   used: number;
+  used_before_split: boolean; // `used` counts it together with its other half
 }
 
-export function getSuggestion(ev: Pick<VoteEvent, "name" | "point_value">): number {
-  return SUGGESTED_VALUES[ev.name] ?? ev.point_value;
+export function getSuggestion(ev: Pick<VoteEvent, "subcategory" | "name" | "point_value">): number {
+  return SUGGESTED_VALUES[eventLabel(ev)] ?? ev.point_value;
 }
 
 // ------------------------------------------------------------ ballots

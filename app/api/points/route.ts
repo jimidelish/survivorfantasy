@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
 import { getCurrentSeason } from "@/lib/currentSeason";
-import { ELIMINATION_EVENT_NAMES } from "@/lib/eventTriggers";
+import { ELIMINATED, ELIMINATION_EVENT_NAMES } from "@/lib/eventTriggers";
 import { getGamePlayers, requireGame } from "@/lib/games";
 
 // GET /api/points?by=user      -> each player in the viewer's game, per episode
@@ -69,13 +69,14 @@ export async function GET(req: NextRequest) {
       .from("survivor_episode_points")
       .select("survivor_id, episode_id, points")
       .in("episode_id", episodeIds),
-    // The episode an eliminated survivor went out in, read off the "Eliminated - ..."
+    // The episode an eliminated survivor went out in, read off the Eliminated
     // event that was logged for them (see lib/eventTriggers.ts) — there's no
     // separate column for this, the event log is the source of truth.
     supabaseAdmin
       .from("events")
-      .select("survivor_id, episodes!inner(number), event_types!inner(name)")
+      .select("survivor_id, episodes!inner(number), event_types!inner(subcategory, name)")
       .in("episode_id", episodeIds)
+      .eq("event_types.subcategory", ELIMINATED)
       .in("event_types.name", ELIMINATION_EVENT_NAMES),
   ]);
   if (survivorsError) return NextResponse.json({ error: survivorsError.message }, { status: 500 });

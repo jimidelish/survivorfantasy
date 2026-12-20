@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import CategoryLabel from "@/components/CategoryLabel";
-import { groupByCategory } from "@/lib/eventCategories";
+import { eventLabel, groupByCategory } from "@/lib/eventCategories";
 import { AppUser, LOCAL_STORAGE_KEY } from "@/lib/types";
 import {
   BALANCE_SECTION_ID,
@@ -442,7 +442,7 @@ function ValueButton({
     <button
       type="button"
       aria-pressed={selected}
-      aria-label={`Use ${kind} value for ${event.name}: ${value}${direction}`}
+      aria-label={`Use ${kind} value for ${eventLabel(event)}: ${value}${direction}`}
       onClick={() => onChange(event.id, selected ? "" : String(value))}
       className={`w-full rounded-md border px-1 py-1 text-center text-sm ${
         selected
@@ -492,6 +492,9 @@ function BalanceEditor({
         </button>
         <span className="text-xs text-muted">{status}</span>
       </div>
+      <p className="mt-2 text-xs text-muted">
+        * Split into two events since last season, so this counts both together.
+      </p>
       <div className={`${EDIT_ROW} mt-2 !text-[11px] text-muted`}>
         <span className="hidden sm:block">Event</span>
         <span className="text-center">Used last season</span>
@@ -509,13 +512,16 @@ function BalanceEditor({
             const invalid = !!entry?.text.trim() && !isValidPoints(entry.text);
             return (
               <div key={ev.id} className={EDIT_ROW}>
-                <span className="col-span-4 break-words sm:col-span-1">{ev.name}</span>
-                <span className="text-center text-muted">{ev.used}</span>
+                <span className="col-span-4 break-words sm:col-span-1">{eventLabel(ev)}</span>
+                <span className="text-center text-muted">
+                  {ev.used}
+                  {ev.used_before_split && "*"}
+                </span>
                 <ValueButton event={ev} kind="current" entry={entry} onChange={onChange} />
                 <ValueButton event={ev} kind="suggested" entry={entry} onChange={onChange} />
                 <input
                   type="text"
-                  aria-label={`Your number for ${ev.name}`}
+                  aria-label={`Your number for ${eventLabel(ev)}`}
                   aria-invalid={invalid}
                   value={entry?.text ?? ""}
                   onChange={(e) => onChange(ev.id, e.target.value)}
@@ -644,7 +650,7 @@ function Results({
               return (
                 <details key={ev.id} className="border-b border-surface2 py-1.5">
                   <summary className={`${row} cursor-pointer`}>
-                    <span className={`break-words ${nameCell}`}>{ev.name}</span>
+                    <span className={`break-words ${nameCell}`}>{eventLabel(ev)}</span>
                     <span className="text-center text-muted">{ev.point_value}</span>
                     <span className="text-center text-gold">{formatPoints(tally.result)}</span>
                     {isAdmin && (

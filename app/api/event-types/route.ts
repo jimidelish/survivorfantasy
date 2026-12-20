@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const { data, error } = await supabaseAdmin
     .from("event_types")
-    .select("id, category, name, point_value, active")
+    .select("id, category, subcategory, name, point_value, active")
     .eq("active", true)
     .order("category", { ascending: true })
     .order("point_value", { ascending: false });

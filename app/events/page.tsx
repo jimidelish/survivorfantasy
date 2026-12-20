@@ -11,7 +11,8 @@ import {
   Tribe,
   LOCAL_STORAGE_KEY,
 } from "@/lib/types";
-import { getTriggerAction, WINNER_EVENT_NAME } from "@/lib/eventTriggers";
+import { getTriggerAction, isWinnerEvent } from "@/lib/eventTriggers";
+import { eventLabel } from "@/lib/eventCategories";
 import { useWatchProgress } from "@/lib/useWatchProgress";
 import WatchLink from "@/components/WatchLink";
 import EventRecorder, { LogEntry } from "./EventRecorder";
@@ -176,13 +177,13 @@ export default function EventsPage() {
   function logEvent(who: Survivor[], type: EventType): boolean {
     if (!currentEpisode || !user) return false;
     const names = who.map((s) => s.name);
-    const action = getTriggerAction(type.category, type.name);
-    const isWinner = type.name === WINNER_EVENT_NAME;
+    const action = getTriggerAction(type);
+    const isWinner = isWinnerEvent(type);
 
     // One tap logs, so the few that are a big deal to get wrong ask first.
     const asks: string[] = [];
     if (action?.kind === "set_eliminated" || isWinner) {
-      asks.push(`Log "${type.name}" for ${names.join(", ")}?`);
+      asks.push(`Log "${eventLabel(type)}" for ${names.join(", ")}?`);
     }
     const locks = !currentEpisode.locked && lockConfirmedFor.current !== currentEpisode.id;
     if (locks) {
@@ -200,7 +201,7 @@ export default function EventsPage() {
         key,
         episodeId: epId,
         survivorNames: names,
-        eventName: type.name,
+        eventName: eventLabel(type),
         points: type.point_value,
         status: "saving",
         eventIds: [],
@@ -432,7 +433,7 @@ export default function EventsPage() {
                   <li key={ev.id} className="flex items-center justify-between py-3">
                     <span className="text-sm">
                       <span className="text-parchment">{ev.survivors?.name}</span>
-                      <span className="text-muted"> — {ev.event_types?.name} </span>
+                      <span className="text-muted"> — {ev.event_types && eventLabel(ev.event_types)} </span>
                       <span className="text-ember">
                         ({ev.point_value > 0 ? "+" : ""}
                         {ev.point_value})

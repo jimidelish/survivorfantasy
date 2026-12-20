@@ -31,15 +31,15 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
     const { data: existing, error: fetchError } = await supabaseAdmin
       .from("event_types")
-      .select("category, name")
+      .select("category, subcategory, name")
       .eq("id", params.id)
       .single();
     if (fetchError || !existing) {
       return NextResponse.json({ error: "Event type not found." }, { status: 404 });
     }
-    // The trigger engine looks these up by exact (category, name) — a
+    // The trigger engine looks these up by exact name — a
     // rename would silently detach it from elimination/advantage logic.
-    if (isProtectedEvent(existing.category, existing.name)) {
+    if (isProtectedEvent(existing)) {
       return NextResponse.json(
         { error: "This event type powers built-in game logic and can't be renamed." },
         { status: 400 }
@@ -56,7 +56,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     .from("event_types")
     .update(updates)
     .eq("id", params.id)
-    .select("id, category, name, point_value, active")
+    .select("id, category, subcategory, name, point_value, active")
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -66,8 +66,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 // Soft-delete only (active = false) — the row (and its point_value) stays
 // in place so events that already reference it keep their recorded points;
 // it just drops out of the active Scoring Guide / Episode Events lists.
-// Blocked for the 21 standard trigger event types, since the trigger engine
-// looks those up by exact (category, name) — removing one would silently
+// Blocked for the event types with built-in effects, since the trigger engine
+// looks those up by exact name — removing one would silently
 // break elimination/advantage logging for anyone who later picks that name
 // again expecting normal scoring only.
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
@@ -76,7 +76,7 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
 
   const { data: existing, error: fetchError } = await supabaseAdmin
     .from("event_types")
-    .select("id, category, name")
+    .select("id, category, subcategory, name")
     .eq("id", params.id)
     .single();
 
@@ -84,7 +84,7 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
     return NextResponse.json({ error: "Event type not found." }, { status: 404 });
   }
 
-  if (isProtectedEvent(existing.category, existing.name)) {
+  if (isProtectedEvent(existing)) {
     return NextResponse.json(
       { error: "This event type powers built-in game logic and can't be removed." },
       { status: 400 }

@@ -1,94 +1,114 @@
-// How each event category looks, in the order an episode tends to go. The
-// category an event belongs to is event_types.category in the database; a
-// category that isn't listed here still works, with a plain style, after
+// How events are sorted and named on screen. Which category and subcategory
+// an event is in comes from event_types in the database; this file only sets
+// the order, icons and colors. Ones that aren't listed here still work, after
 // these.
 interface CategoryStyle {
   name: string;
   icon: string;
   color: string;
+  subcategories: string[];
 }
 
 export const ADVANTAGES_CATEGORY = "Advantages";
+// An event in one of these grants or uses up the advantage it's named after
+// (see lib/eventTriggers.ts).
+export const OBTAINS = "Obtains";
+export const USES = "Uses";
 
 export const EVENT_CATEGORIES: CategoryStyle[] = [
-  { name: "Reactions", icon: "😭", color: "#E583A8" },
-  { name: "Said on Camera", icon: "💬", color: "#E0B84F" },
-  { name: "Action", icon: "🤸", color: "#C3D166" },
-  { name: "Camp Life", icon: "🏕️", color: "#7DBB6E" },
-  { name: "Challenges", icon: "🏆", color: "#5FA3E0" },
-  { name: "Jeff", icon: "🎤", color: "#4DB8B0" },
-  { name: ADVANTAGES_CATEGORY, icon: "🗝️", color: "#B08BE0" },
-  { name: "Game Event", icon: "🎲", color: "#96A2F2" },
-  { name: "Tribal & Endgame", icon: "🔥", color: "#F0814F" },
-  { name: "The Edit", icon: "🎬", color: "#B9C4BC" },
+  {
+    name: "Actions & Reactions",
+    icon: "😭",
+    color: "#E583A8",
+    subcategories: ["Basic Actions", "Camp Life", "Reactions"],
+  },
+  {
+    name: "Said on Camera",
+    icon: "💬",
+    color: "#E0B84F",
+    subcategories: ["Mentions Game", "Mentions Identity", "Mentions Person", "Survivorism"],
+  },
+  { name: "Challenges", icon: "🏆", color: "#5FA3E0", subcategories: ["Wins Challenge"] },
+  { name: "Jeff", icon: "🎤", color: "#4DB8B0", subcategories: ["Vocal", "Action", "Jeffism"] },
+  {
+    name: ADVANTAGES_CATEGORY,
+    icon: "🗝️",
+    color: "#B08BE0",
+    subcategories: [OBTAINS, USES, "Played", "Beware Advantage"],
+  },
+  {
+    name: "Game Event",
+    icon: "🔥",
+    color: "#F0814F",
+    subcategories: ["Gameplay", "Tribal", "Eliminated", "Finale"],
+  },
+  { name: "Camera & Editing", icon: "🎬", color: "#B9C4BC", subcategories: ["Camera", "Edit"] },
 ];
 
 export function getCategoryStyle(name: string): CategoryStyle {
-  return EVENT_CATEGORIES.find((c) => c.name === name) ?? { name, icon: "📋", color: "#C9A24C" };
+  return (
+    EVENT_CATEGORIES.find((c) => c.name === name) ?? {
+      name,
+      icon: "📋",
+      color: "#C9A24C",
+      subcategories: [],
+    }
+  );
 }
 
-// Groups events by category, in the order above. Keeps each group's order.
-export function groupByCategory<T extends { category: string }>(items: T[]): [string, T[]][] {
+function groupInOrder<T>(items: T[], keyOf: (item: T) => string, order: string[]): [string, T[]][] {
   const groups = new Map<string, T[]>();
   for (const item of items) {
-    const group = groups.get(item.category);
+    const group = groups.get(keyOf(item));
     if (group) group.push(item);
-    else groups.set(item.category, [item]);
+    else groups.set(keyOf(item), [item]);
   }
-  const position = (name: string) => {
-    const i = EVENT_CATEGORIES.findIndex((c) => c.name === name);
-    return i === -1 ? EVENT_CATEGORIES.length : i;
-  };
+  const position = (key: string) => (order.includes(key) ? order.indexOf(key) : order.length);
   return Array.from(groups.entries()).sort(
     ([a], [b]) => position(a) - position(b) || a.localeCompare(b)
   );
 }
 
-// Events that share one button on Episode Events: tap the button, then pick
-// which. Found by exact name, so a renamed event goes back to having its own
-// button until it's updated here. (Advantages work the same way, but from
-// their " - Obtains"/" - Uses" names, since admins can add new ones.)
-export const EVENT_PICKERS: Record<string, { label: string; events: string[] }[]> = {
-  "Said on Camera": [
-    {
-      label: "Mentions Person",
-      events: [
-        "Mentions Family or Partner",
-        "Mentions Rival or Annoyance with Rival",
-        "Mentions Previous Survivor",
-      ],
-    },
-    {
-      label: "Mentions Identity/Feeling",
-      events: [
-        "Mentions Occupation",
-        "Mentions Religion & Survivor gods",
-        "Mentions Race / Sexual Orientation",
-        "Mentions Astrology",
-        "Mentions Anxiety",
-      ],
-    },
-    {
-      label: "Mentions Game",
-      events: ["Mentions Resume or My Game", "Mentions Episode Title", "Mentions Alliance Name"],
-    },
-    {
-      label: "Survivorisms",
-      events: [
-        "Mentions Target on my back",
-        "Mentions Line in the Sand",
-        "Mentions Music to my Ears",
-      ],
-    },
-  ],
-  Challenges: [
-    {
-      label: "Wins Challenge",
-      events: [
-        "Individual Challenge - Win",
-        "Team Challenge - Win",
-        "Firemaking Challenge - Win",
-      ],
-    },
-  ],
-};
+// Keeps the order items came in within each category.
+export function groupByCategory<T extends { category: string }>(items: T[]): [string, T[]][] {
+  return groupInOrder(items, (i) => i.category, EVENT_CATEGORIES.map((c) => c.name));
+}
+
+// One category's events by subcategory, A-Z in each. Events without one come
+// first, under "".
+export function groupBySubcategory<T extends { subcategory: string; name: string }>(
+  category: string,
+  items: T[]
+): [string, T[]][] {
+  return groupInOrder([...items].sort(byName), (i) => i.subcategory, [
+    "",
+    ...getCategoryStyle(category).subcategories,
+  ]);
+}
+
+// A-Z, ignoring quotes and brackets, so "Dig deep" sorts under D.
+function byName(a: { name: string }, b: { name: string }): number {
+  const key = (name: string) => name.replace(/[^a-z0-9 ]/gi, "").trim();
+  return key(a.name).localeCompare(key(b.name));
+}
+
+// Subcategories whose events make sense without it. Everywhere else a name
+// like "Team" or "Extra Vote" needs it: "Wins Challenge: Team".
+const CLEAR_ALONE = new Set([
+  "",
+  "Basic Actions",
+  "Camp Life",
+  "Reactions",
+  "Survivorism",
+  "Vocal",
+  "Action",
+  "Gameplay",
+  "Tribal",
+  "Camera",
+  "Edit",
+]);
+
+// An event's name for anywhere its subcategory isn't already shown above it.
+export function eventLabel(event: { subcategory: string; name: string }): string {
+  return CLEAR_ALONE.has(event.subcategory) ? event.name : `${event.subcategory}: ${event.name}`;
+}

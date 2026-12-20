@@ -6,17 +6,19 @@ import {
   Survivor,
   SurvivorEvent,
   Tribe,
-  ADVANTAGE_COLORS,
   getAdvantageColor,
 } from "@/lib/types";
 import { getTriggerAction } from "@/lib/eventTriggers";
 import {
   ADVANTAGES_CATEGORY,
-  EVENT_PICKERS,
-  getCategoryStyle,
+  OBTAINS,
+  USES,
+  eventLabel,
   groupByCategory,
+  groupBySubcategory,
 } from "@/lib/eventCategories";
 import CategoryLabel from "@/components/CategoryLabel";
+import SubcategoryPill from "@/components/SubcategoryPill";
 import SurvivorAvatar from "@/components/SurvivorAvatar";
 
 // One tap on the recorder: one event type, for one or several survivors.
@@ -111,7 +113,7 @@ export default function EventRecorder({
 
   const out = survivors.filter((s) => s.eliminated);
   // Someone just voted out stays selected, so they stay visible too: things
-  // like "Applause while Voted Out" get logged right after.
+  // like "Applause When Voted Out" get logged right after.
   const visibleOut = showOut ? out : out.filter((s) => selectedIds.includes(s.id));
 
   const byUse = useMemo(
@@ -129,7 +131,7 @@ export default function EventRecorder({
 
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const matches = byUse.filter((t) => {
-    const text = `${t.category} ${t.name}`.toLowerCase();
+    const text = `${t.category} ${t.subcategory} ${t.name}`.toLowerCase();
     return words.every((w) => text.includes(w));
   });
 
@@ -326,7 +328,7 @@ export default function EventRecorder({
         {words.length > 0 ? (
           matches.length > 0 ? (
             <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {matches.map((t) => eventButton(t, t.name, t.category))}
+              {matches.map((t) => eventButton(t, eventLabel(t), t.category))}
             </div>
           ) : (
             <p className="mt-3 text-sm text-muted">No events match that.</p>
@@ -364,7 +366,7 @@ export default function EventRecorder({
               <div className="mt-4">
                 {openTab === MOST_USED ? (
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    {mostUsed.map((t) => eventButton(t, t.name, t.category))}
+                    {mostUsed.map((t) => eventButton(t, eventLabel(t), t.category))}
                   </div>
                 ) : (
                   <CategoryButtons
@@ -431,53 +433,8 @@ function EntryRow({
 
 type EventButton = (type: EventType, label?: React.ReactNode) => React.ReactNode;
 
-// One button that opens a choice of related events.
-interface Picker {
-  label: string;
-  question: string;
-  choices: { type: EventType; label: React.ReactNode }[];
-}
-
-function advantagePickers(
-  types: EventType[],
-  customColors: Record<string, string>,
-  holding: string[]
-): Picker[] {
-  return ["Obtains", "Uses"].map((verb) => ({
-    label: `${verb} an advantage`,
-    question: `${verb} which advantage?`,
-    choices: types
-      .filter((t) => t.name.endsWith(` - ${verb}`))
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .map((type) => {
-        const name = type.name.slice(0, -` - ${verb}`.length);
-        const action = getTriggerAction(type.category, type.name);
-        const has =
-          verb === "Uses" &&
-          !!action &&
-          "advantageType" in action &&
-          holding.includes(action.advantageType);
-        return {
-          type,
-          label: (
-            <>
-              <span
-                aria-hidden="true"
-                className="mr-2 inline-block h-2.5 w-2.5 rounded-full"
-                style={{ backgroundColor: advantageColor(type, name, customColors) }}
-              />
-              {name}
-              {has && <span className="block text-[11px] text-gold">Has one</span>}
-            </>
-          ),
-        };
-      }),
-  }));
-}
-
-// One category's buttons: first the ones that open a choice, then events with
-// their own button, then small sets under a shared label, such as every
-// Jeffism under "Jeffism".
+// One category's buttons, by subcategory. Obtaining or using an advantage is
+// the exception: tap Obtains or Uses, then pick which advantage.
 function CategoryButtons({
   category,
   types,
@@ -491,95 +448,81 @@ function CategoryButtons({
   holding: string[]; // advantage types the one selected survivor has
   eventButton: EventButton;
 }) {
-  const [openLabel, setOpenLabel] = useState<string | null>(null);
+  const [openVerb, setOpenVerb] = useState<string | null>(null);
 
-  const pickers = (
-    category === ADVANTAGES_CATEGORY
-      ? advantagePickers(types, customColors, holding)
-      : (EVENT_PICKERS[category] ?? []).map(({ label, events }) => ({
-          label,
-          question: `${label}: which one?`,
-          choices: types
-            .filter((t) => events.includes(t.name))
-            .map((type) => ({
-              type,
-              label: type.name.replace(/^Mentions /, "").replace(/ Challenge - Win$/, ""),
-            })),
-        }))
-  ).filter((p) => p.choices.length > 0);
-  const open = pickers.find((p) => p.label === openLabel);
-  const inPicker = new Set(pickers.flatMap((p) => p.choices.map((c) => c.type)));
-  const others = types.filter((t) => !inPicker.has(t));
+  const groups = groupBySubcategory(category, types);
+  const isPicker = (sub: string) =>
+    category === ADVANTAGES_CATEGORY && (sub === OBTAINS || sub === USES);
+  const pickers = groups.filter(([sub]) => isPicker(sub));
+  const open = pickers.find(([verb]) => verb === openVerb);
 
-  const grouped = new Map<string, EventType[]>();
-  for (const t of others) {
-    const i = t.name.indexOf(" - ");
-    if (i !== -1) grouped.set(t.name.slice(0, i), [...(grouped.get(t.name.slice(0, i)) ?? []), t]);
+  function advantageLabel(type: EventType) {
+    const action = getTriggerAction(type);
+    const has =
+      type.subcategory === USES &&
+      !!action &&
+      "advantageType" in action &&
+      holding.includes(action.advantageType);
+    return (
+      <>
+        <span
+          aria-hidden="true"
+          className="mr-2 inline-block h-2.5 w-2.5 rounded-full"
+          style={{ backgroundColor: advantageColor(type, customColors) }}
+        />
+        {type.name}
+        {has && <span className="block text-[11px] text-gold">Has one</span>}
+      </>
+    );
   }
-  // A label for a single event is just clutter.
-  const groups = Array.from(grouped.entries()).filter(([, items]) => items.length > 1);
-  const inGroup = new Set(groups.flatMap(([, items]) => items));
-  const standalone = others.filter((t) => !inGroup.has(t));
 
   return (
     <div className="space-y-3">
       {pickers.length > 0 && (
         <div className="grid grid-cols-2 gap-2">
-          {pickers.map(({ label }) => (
+          {pickers.map(([verb]) => (
             <button
-              key={label}
+              key={verb}
               type="button"
-              aria-expanded={label === open?.label}
-              onClick={() => setOpenLabel(label === open?.label ? null : label)}
+              aria-expanded={verb === openVerb}
+              onClick={() => setOpenVerb(verb === openVerb ? null : verb)}
               className={`rounded-md border px-3 py-3 font-display text-base ${
-                label === open?.label
+                verb === openVerb
                   ? "border-gold bg-surface2 text-gold"
                   : "border-surface2 bg-surface hover:border-gold/50"
               }`}
             >
-              {label}
+              {verb} an advantage
             </button>
           ))}
         </div>
       )}
       {open && (
         <div className="rounded-md border border-gold/40 p-3">
-          <p className="text-sm text-muted">{open.question}</p>
+          <p className="text-sm text-muted">{open[0]} which advantage?</p>
           <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {open.choices.map((c) => eventButton(c.type, c.label))}
+            {open[1].map((t) => eventButton(t, advantageLabel(t)))}
           </div>
         </div>
       )}
-      {standalone.length > 0 && (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {standalone.map((t) => eventButton(t))}
-        </div>
-      )}
-      {groups.map(([name, items]) => (
-        <div key={name}>
-          <span
-            className="inline-block rounded-full px-3 py-1 text-xs font-semibold text-jungle"
-            style={{ backgroundColor: getCategoryStyle(category).color }}
-          >
-            {name}
-          </span>
-          <div className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {items.map((t) => eventButton(t, t.name.slice(name.length + 3)))}
+      {groups
+        .filter(([sub]) => !isPicker(sub))
+        .map(([sub, items]) => (
+          <div key={sub}>
+            {sub && <SubcategoryPill category={category} name={sub} />}
+            <div className={`grid grid-cols-2 gap-2 sm:grid-cols-3 ${sub ? "mt-1.5" : ""}`}>
+              {items.map((t) => eventButton(t))}
+            </div>
           </div>
-        </div>
-      ))}
+        ))}
     </div>
   );
 }
 
-// The app's own color for that advantage: by name first, then by what the
-// event grants (so "Hidden Immunity Idol" matches "Immunity Idol"), then a
-// custom advantage's chosen color.
-function advantageColor(t: EventType, name: string, customColors: Record<string, string>): string {
-  if (name in ADVANTAGE_COLORS) return ADVANTAGE_COLORS[name];
-  const action = getTriggerAction(t.category, t.name);
-  if (action && "advantageType" in action) {
-    return customColors[action.advantageType] ?? getAdvantageColor(action.advantageType);
-  }
-  return customColors[name] ?? getAdvantageColor(name);
+// The app's own color for the advantage an event is named after, or the one
+// chosen when a custom advantage was added.
+function advantageColor(t: EventType, customColors: Record<string, string>): string {
+  const action = getTriggerAction(t);
+  const type = action && "advantageType" in action ? action.advantageType : t.name;
+  return customColors[type] ?? getAdvantageColor(type);
 }

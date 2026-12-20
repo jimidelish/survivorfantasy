@@ -270,9 +270,9 @@ unlocks it. Signed-out visitors only see scores by survivor.
   buttons show a count such as "×3" for the selected survivor. Survivors are
   grouped by tribe, with anyone out of the game behind a "show" link. Buttons
   switch between your 12 most-logged events and each category (styled in
-  `lib/eventCategories.ts`), most-used first. Some buttons
-  open a choice: Obtains or Uses, then which advantage; "Mentions Person",
-  then who; "Wins Challenge", then which (`EVENT_PICKERS` in that file). A search box covers every category. **Select several**, or tapping a tribe's name, logs one event for
+  `lib/eventCategories.ts`), split into subcategories, A-Z. For
+  advantages, tap Obtains or Uses, then which advantage. A search box covers
+  every category. **Select several**, or tapping a tribe's name, logs one event for
   a whole group. "Just logged" has an Undo for each tap, even while the
   episode is hidden from you. Eliminations, the season winner, and the first
   event of an episode (which locks picks) ask for confirmation. "Clear all
@@ -288,11 +288,11 @@ unlocks it. Signed-out visitors only see scores by survivor.
   `sql/schema.sql`. To start over, run `delete from rule_votes;`.
 - **Scoring Guide (`/scoring`)** — open to everyone, not just signed-in
   users: a read-only reference of every active event type, grouped by
-  category, showing what it's worth (positive in gold, negative in rust).
+  category and subcategory, showing what it's worth (positive in gold, negative in rust).
   Admins get an **Edit** button on each category heading; while that
   category is in edit mode, its point values and names become
   inline-editable fields, and the admin can add a new event type to that
-  category (`POST /api/admin/event-types`) or remove one (`DELETE` on
+  category, optionally in a subcategory (`POST /api/admin/event-types`) or remove one (`DELETE` on
   `/api/admin/event-types/[id]`, a soft-delete that keeps the row — and
   any past events' recorded points — but hides it going forward).
   Everything (point-value edits, renames, adds, removals) is staged
@@ -301,8 +301,8 @@ unlocks it. Signed-out visitors only see scores by survivor.
   category can be in edit mode at a time, and you can't close it or switch
   to another while it has unsaved changes. Outside edit mode, or for
   non-admins, everything is plain read-only text. **Renaming and removal
-  are both blocked for the 21 standard "trigger" event types** (see
-  Episode Events above) — their exact names are how the
+  are both blocked for events with a built-in effect** (see
+  Episode Events above) — their exact subcategory and name are how the
   trigger engine finds them, so changing one would silently break
   elimination/advantage logging; their point values are still freely
   editable. See `lib/eventTriggers.ts` for the full list and what each one
@@ -310,12 +310,12 @@ unlocks it. Signed-out visitors only see scores by survivor.
 - **Add/remove advantage** — an admin-only button beside the Advantages
   heading opens a popup with two tabs (Add, the default, and Remove).
   **Add** creates a brand-new advantage type from a name and a color (no
-  code change needed): two event types, `"<name> - Obtains"` and
-  `"<name> - Uses"` (10 points each by default — adjust via that category's
-  Edit button afterward), which the trigger engine recognizes by that
-  naming convention alone — logging either on Episode Events
+  code change needed): an event with that name under Obtains and
+  another under Uses (10 points each by default — adjust via that category's
+  Edit button afterward), which the trigger engine recognizes by
+  subcategory alone — logging either on Episode Events
   grants/marks-used the advantage exactly like the 9 built-in types, and
-  "Advantage Given to/Used for Someone Else" works with it too. The chosen
+  "Played: For Someone Else" works with it too. The chosen
   color is what shows up on My Picks' advantage badges and Episode Events'
   pill headers for it. **Remove** lists only custom advantage types (never
   the 9 built-ins) in a dropdown, warns if any survivor currently holds the
@@ -421,7 +421,7 @@ app/
     auth/google/, auth/callback/              Google sign-in, there and back
     admin/player-links/                       Personal links for connecting Google
     admin/survivors-csv/                     Season Setup CSV upload
-    admin/event-types/                        Scoring Guide's "add event type" (upserts on category+name)
+    admin/event-types/                        Scoring Guide's "add event type" (upserts on category+subcategory+name)
     admin/event-types/[id]/                      Scoring Guide's inline point-value edit, and remove (soft-delete)
     admin/advantage-types/                      Scoring Guide's Add tab (creates the Obtains/Uses pair)
     admin/advantage-types/[name]/                  Scoring Guide's Remove tab (soft-deletes the pair)
@@ -440,7 +440,7 @@ lib/
   watchProgress.ts               How far a user has watched; useWatchProgress.ts is the client hook
   rewindSurvivors.ts             Survivors as they stood after an earlier episode
   csvFilenames.ts                Parses season number out of CSV filenames
-  eventTriggers.ts                 The 21 standard trigger events + what each does
+  eventTriggers.ts                 Events with a built-in effect + what each does
   triggerEngine.ts                   Applies/reverses a trigger's effect on a survivor
   types.ts                             Shared TypeScript types + game constants
 components/

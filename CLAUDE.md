@@ -78,8 +78,8 @@ deployed on Vercel's free tier, connected to a GitHub repo for auto-deploy on pu
 - **Winner picks** are weekly (`weekly_winner_picks`), changeable until the
   episode locks, and carried over at lock while that survivor is still in.
   Each correct week is worth 2 × survivors left. The `weekly_winner_points`
-  view adds the whole bonus to the episode where "Finale - Wins the Game" is
-  logged, so it never affects catch-up or spoils anything; that event can't be
+  view adds the whole bonus to the episode where Finale > "Wins" is logged, so
+  it never affects catch-up or spoils anything; that event can't be
   renamed or removed (`isProtectedEvent`). Home shows everyone's picks for the
   latest locked episode, but never past the one after the viewer's last
   watched. Season 51 had one season-long pick worth +1× (`winner_picks`,
@@ -97,30 +97,29 @@ deployed on Vercel's free tier, connected to a GitHub repo for auto-deploy on pu
   Eliminations, the winner, and the first event of an unlocked episode ask
   first. While the episode is hidden from that admin, the "×N" counts only
   include what they logged themselves. Buttons show one group at a time
-  (Most used, then each category); Advantages asks Obtains or Uses, then
-  which, from the " - Obtains"/" - Uses" names, and other such choices are
-  listed by event name in `EVENT_PICKERS` (`lib/eventCategories.ts`). Search covers them all, and rarely
+  (Most used, then each category). Only Advantages has a two-step choice:
+  Obtains or Uses, then which; the owner wants every other category laid out
+  directly under its subcategory labels. Search covers them all, and rarely
   used events are never left out (`GET /api/admin/event-types`, counts across all seasons).
   Episode Events is readable by every signed-in user, but logging/undo/
   Clear all events are gated to `user.is_admin` client-side (same pattern
   as Update Survivors, Assign Tribes, Scoring Guide's edit controls), and
   the API routes themselves require an admin session.
-- **Trigger events** (`lib/eventTriggers.ts`) are a fixed set of 21
-  event names that, beyond just logging, also automatically
+- **Trigger events** (`lib/eventTriggers.ts`) are a fixed set of
+  events (matched by subcategory + name) that, beyond just logging, also automatically
   change the survivor's row (add/mark-used an advantage, set `eliminated`
   — which also clears `current_tribe_id`, see below — change `has_vote`).
   Trigger identity and behavior are hardcoded in code
   — never parsed from admin-entered data — because free-text "what this
   does" can't safely become executable logic. The Scoring Guide's
   per-category Edit mode (`PATCH`/`DELETE /api/admin/event-types/[id]`)
-  refuses to rename or remove any of these 21 events for
+  refuses to rename or remove any of these events for
   the same reason doing either would silently break elimination/advantage
   logging; `point_value` is still freely editable for them. What actually
   changed is recorded on
   `events.trigger_effect` (jsonb) so Undo and "Clear all events"
   (`lib/triggerEngine.ts`'s `reverseTriggerEffect`) can reverse precisely
-  that, not just guess at current state. One trigger — "Advantage Given
-  to/Used for Someone Else" — can't apply automatically (needs to know
+  that, not just guess at current state. One trigger — "Played: For Someone Else" — can't apply automatically (needs to know
   which advantage, given-or-used, and who to) and instead logs normally,
   then surfaces a modal on the Episode Events page
   (`POST /api/events/[id]/advantage-transfer` completes it). Choosing
@@ -132,13 +131,17 @@ deployed on Vercel's free tier, connected to a GitHub repo for auto-deploy on pu
   undoing the transfer removes it too. If a "Uses"
   trigger fires with no matching active advantage to act on, the event
   still logs — a warning is shown instead of blocking.
-- **Event categories** live in `event_types.category`; their order, icon and
-  color are in `lib/eventCategories.ts`, shared by Episode Events, the Scoring
-  Guide and Vote. Nothing but "Advantages" depends on a category's name:
-  triggers, the winner event and vote suggestions are all found by event name,
-  so event names must stay unique. An unlisted category still works, plainly
-  styled, at the end. `sql/event-categories.sql` moved Season 51's old
-  categories to these.
+- **Event categories**: `event_types` has a `category`, an optional
+  `subcategory` ('' = none) and a short `name`. Names repeat ("Extra Vote" is
+  under both Obtains and Uses), so **never look an event up or show it by
+  name alone**: use subcategory + name, and `eventLabel` for display
+  wherever the subcategory isn't already shown above it. Order, icons and
+  colors are in `lib/eventCategories.ts`, shared by Episode Events, the
+  Scoring Guide and Vote; unlisted ones still work, at the end. Events are
+  A-Z within a subcategory. `split_from` marks events split out of an older
+  combined one (e.g. "Sing or Dance"), which is retired but keeps its logged
+  history; use counts add the original's (`lib/eventUse.ts`).
+  `sql/event-subcategories.sql` did the renaming.
 - **"Active episode" ≠ "locked."** `episodes.is_current` (one true per season,
   enforced by a partial unique index) is what My Picks / Episode Events default
   to. `episodes.locked` is a separate flag controlling whether picks can
@@ -196,25 +199,17 @@ deployed on Vercel's free tier, connected to a GitHub repo for auto-deploy on pu
     `(name, color)` row into the `advantage_types` table — the real
     uniqueness guard, since `event_types`' upsert would otherwise silently
     reactivate a same-named removed one without complaint — then (2)
-    creates two Advantages-category event types, `"<name> - Obtains"` and
-    `"<name> - Uses"`, defaulting to 10 points each (tune via that
+    creates two event types called `<name>`, under Advantages > Obtains and
+    Advantages > Uses, defaulting to 10 points each (tune via that
     category's normal Edit mode afterward). `advantage_types` only holds
     *custom* types; the 9 built-ins stay hardcoded in `lib/types.ts` and
     are never written there.
-  - From then on, `lib/eventTriggers.ts`'s `getTriggerAction` recognizes
-    the `" - Obtains"`/`" - Uses"` naming pattern as a fallback *after* the
-    hardcoded 21 — any Advantages-category event type with that suffix that
-    isn't already hardcoded is treated as `add_advantage`/`use_advantage`
-    for an advantage of that name, the same generic actions every built-in
-    type uses. Safe specifically because it can only ever produce one of
-    those two fixed, already-generic actions — not the "free text becomes
-    executable logic" problem the hardcoded-trigger comments elsewhere warn
-    about. The same fallback makes `getObtainEventFor` (used by "Advantage
-    Given to/Used for Someone Else") work for custom types too, and because
-    the Scoring Guide's rename/remove protection is also keyed off
-    `getTriggerAction`, custom advantage event types get the same
-    can't-rename/can't-remove treatment as the 21 standard ones in that
-    *generic* per-row UI — removal only happens through this dedicated flow.
+  - `getTriggerAction` treats every event under Obtains/Uses as
+    `add_advantage`/`use_advantage` for the advantage it's named after,
+    built-in or custom. Safe because it can only ever produce those two
+    generic actions. `getObtainEventFor` works the same way, and they're
+    protected from renaming and removal in the generic per-row UI, so
+    removal only happens through this dedicated flow.
   - **Remove** (`DELETE /api/admin/advantage-types/[name]`) soft-deletes
     (`active = false`) both event types and deletes the `advantage_types`
     row — it never touches `survivor_advantages`, so anyone currently
@@ -222,9 +217,7 @@ deployed on Vercel's free tier, connected to a GitHub repo for auto-deploy on pu
     "Uses" logged, since the event types drop out of Episode Events'
     active list). The Remove tab's dropdown only ever lists custom types
     from `GET /api/advantage-types` — the 9 built-ins are never offered —
-    and the route itself double-checks with `isHardcodedTrigger` (unlike
-    `getTriggerAction`, this *doesn't* match the naming-convention
-    fallback, so it only trips for the real 21). `GET /api/advantage-types`
+    and the route refuses names that aren't in `advantage_types`. `GET /api/advantage-types`
     also returns each type's `activeHolders` (active `survivor_advantages`
     rows for the current season's roster), which the Remove tab shows as a
     warning before removing.
@@ -329,7 +322,7 @@ deployed on Vercel's free tier, connected to a GitHub repo for auto-deploy on pu
   on (category, name) so re-adding a removed one reactivates its original
   row), or remove one (soft-delete via the same
   `DELETE /api/admin/event-types/[id]`) — renaming/removing is blocked for
-  the 21 trigger event types, see above. All of it (point-value edits,
+  the trigger event types, see above. All of it (point-value edits,
   renames, adds, removals) is staged client-side and only hits the API on
   "Save changes"; only one category can be in edit mode at a time, and its
   Edit/Done button is disabled while it has unsaved staged changes. Outside

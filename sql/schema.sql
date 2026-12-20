@@ -118,8 +118,8 @@ create table if not exists survivor_advantages (
 
 -- Custom advantage types only (the 9 built-ins stay hardcoded in
 -- lib/types.ts's ADVANTAGE_TYPES/ADVANTAGE_COLORS) — created by the
--- Scoring Guide's "Add advantage" popup alongside the matching "<name> -
--- Obtains"/"<name> - Uses" event types. `color` is what the admin picked
+-- Scoring Guide's "Add advantage" popup alongside an event type of that
+-- name under Advantages > Obtains and another under Advantages > Uses. `color` is what the admin picked
 -- in that popup; it's what My Picks/Episode Events render for this type
 -- instead of the neutral fallback (see lib/types.ts's getAdvantageColor).
 create table if not exists advantage_types (
@@ -190,11 +190,16 @@ create unique index if not exists idx_episodes_one_finale_per_season
 create table if not exists event_types (
   id uuid primary key default gen_random_uuid(),
   category text not null,
+  -- '' = none. Short names like "Extra Vote" repeat across subcategories.
+  subcategory text not null default '',
   name text not null,
   point_value integer not null,
   active boolean not null default true,
   created_at timestamptz not null default now(),
-  unique (category, name)
+  -- Set when an event was split in two: the retired event it came from, so
+  -- "how often it was used" counts still make sense.
+  split_from uuid references event_types(id),
+  unique (category, subcategory, name)
 );
 
 -- ============================================================
@@ -436,7 +441,7 @@ group by e.id;
 -- Weekly winner picks that turned out right: 2 points per survivor left that
 -- week, all added in the episode where the win is logged. So they stay out of
 -- the catch-up bonus, and stay hidden until a viewer has watched the finale.
--- Looks the winner up by event name, which lib/eventTriggers.ts protects.
+-- Looks the winner up by subcategory and name, which lib/eventTriggers.ts protects.
 create or replace view weekly_winner_points with (security_invoker = on) as
 select wwp.user_id, won.episode_id, sum(2 * esl.survivors_left) as points, wwp.game_id
 from (
@@ -444,7 +449,7 @@ from (
   from events ev
   join event_types et on et.id = ev.event_type_id
   join episodes ep on ep.id = ev.episode_id
-  where et.name = 'Finale - Wins the Game'
+  where et.subcategory = 'Finale' and et.name = 'Wins'
   order by ep.season_id, ev.created_at desc
 ) won
 join episodes pe on pe.season_id = won.season_id
@@ -500,7 +505,7 @@ insert into event_types (category, name, point_value) values
   ('Tribal Council', 'Received a vote at tribal council', -1),
   ('Tribal Council', 'Voted out', -5),
   ('Other', 'Eliminated (medical or quit)', -5)
-on conflict (category, name) do nothing;
+on conflict (category, subcategory, name) do nothing;
 
 -- Make your own account an admin so you can access /admin:
 -- update users set is_admin = true where name = 'YOUR NAME HERE';

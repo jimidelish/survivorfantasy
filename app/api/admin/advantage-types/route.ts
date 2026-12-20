@@ -2,16 +2,17 @@ import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
 import { requireAdmin } from "@/lib/session";
 import { ADVANTAGE_TYPES } from "@/lib/types";
+import { ADVANTAGES_CATEGORY, OBTAINS, USES } from "@/lib/eventCategories";
 
 // Creates a brand-new advantage type from the Scoring Guide's "Add
 // advantage" button: a row in advantage_types (name + chosen color — see
 // GET /api/advantage-types and lib/types.ts's getAdvantageColor) plus two
-// Advantages-category event types, "<name> - Obtains" and "<name> - Uses".
+// event types with that name, under Advantages > Obtains and Advantages > Uses.
 // Once those event types exist, lib/eventTriggers.ts's getTriggerAction
-// recognizes them by that naming convention alone (no code change needed)
+// recognizes them by their subcategory alone (no code change needed)
 // and treats logging either one exactly like the 9 built-in advantage
 // types — granting/marking-used a survivor_advantages row of this type,
-// and working with "Advantage Given to/Used for Someone Else" the same way.
+// and working with "Played: For Someone Else" the same way.
 //
 // Point values default to 10 (matching the typical built-in Obtains/Uses
 // value) — adjust via the Scoring Guide's normal per-category Edit mode
@@ -29,12 +30,6 @@ export async function POST(req: NextRequest) {
   if (!name) {
     return NextResponse.json({ error: "Enter a name for the advantage." }, { status: 400 });
   }
-  if (name.includes(" - ")) {
-    return NextResponse.json(
-      { error: "The advantage name itself can't contain \" - \" — that's reserved to separate it from Obtains/Uses." },
-      { status: 400 }
-    );
-  }
   if (!/^#[0-9a-fA-F]{6}$/.test(color || "")) {
     return NextResponse.json({ error: "Pick a color for the advantage." }, { status: 400 });
   }
@@ -45,14 +40,12 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const obtainsName = `${name} - Obtains`;
-  const usesName = `${name} - Uses`;
-
   const { data: existing } = await supabaseAdmin
     .from("event_types")
     .select("name")
-    .eq("category", "Advantages")
-    .in("name", [obtainsName, usesName])
+    .eq("category", ADVANTAGES_CATEGORY)
+    .in("subcategory", [OBTAINS, USES])
+    .eq("name", name)
     .eq("active", true);
   if (existing && existing.length > 0) {
     return NextResponse.json(
@@ -74,19 +67,19 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: message }, { status: 400 });
   }
 
-  // Upserts on (category, name) so recreating a previously-removed advantage
+  // Upserts on (category, subcategory, name) so recreating a previously-removed advantage
   // of this name reactivates its original rows instead of failing on the
   // unique constraint — same behavior as adding any other event type.
   const { data, error } = await supabaseAdmin
     .from("event_types")
     .upsert(
       [
-        { category: "Advantages", name: obtainsName, point_value: 10, active: true },
-        { category: "Advantages", name: usesName, point_value: 10, active: true },
+        { category: ADVANTAGES_CATEGORY, subcategory: OBTAINS, name, point_value: 10, active: true },
+        { category: ADVANTAGES_CATEGORY, subcategory: USES, name, point_value: 10, active: true },
       ],
-      { onConflict: "category,name" }
+      { onConflict: "category,subcategory,name" }
     )
-    .select("id, category, name, point_value, active");
+    .select("id, category, subcategory, name, point_value, active");
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ name, color, eventTypes: data });

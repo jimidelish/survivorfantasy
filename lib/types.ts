@@ -123,6 +123,7 @@ export interface WatchProgress {
 export interface EventType {
   id: string;
   category: string;
+  subcategory: string; // "" = none
   name: string;
   point_value: number;
   active: boolean;
@@ -136,7 +137,7 @@ export interface SurvivorEvent {
   point_value: number;
   created_at: string;
   survivors?: { name: string } | null;
-  event_types?: { category: string; name: string } | null;
+  event_types?: { category: string; subcategory: string; name: string } | null;
 }
 
 export interface Pick {

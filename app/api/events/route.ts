@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
   const { data, error } = await supabaseAdmin
     .from("events")
     .select(
-      "id, episode_id, survivor_id, event_type_id, point_value, created_at, survivors(name), event_types(category, name)"
+      "id, episode_id, survivor_id, event_type_id, point_value, created_at, survivors(name), event_types(category, subcategory, name)"
     )
     .eq("episode_id", episodeId)
     .order("created_at", { ascending: false });
@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
       entered_by_user_id: entered_by_user_id || null,
     })
     .select(
-      "id, episode_id, survivor_id, event_type_id, point_value, created_at, survivors(name), event_types(category, name)"
+      "id, episode_id, survivor_id, event_type_id, point_value, created_at, survivors(name), event_types(category, subcategory, name)"
     )
     .single();
 

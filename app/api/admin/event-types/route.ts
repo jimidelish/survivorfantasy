@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
 import { requireAdmin } from "@/lib/session";
+import { countUses } from "@/lib/eventUse";
 
 // Adds one event type within an existing category, from the Scoring
-// Guide's per-category Edit mode. Upserts on (category, name) — see
+// Guide's per-category Edit mode. Upserts on (category, subcategory, name) — see
 // event_types' unique constraint in schema.sql — so re-adding a
 // previously-removed event type reactivates its original row (keeping its
 // id and any past events' point history) instead of failing on the
@@ -17,11 +18,11 @@ export async function GET(req: NextRequest) {
   const denied = await requireAdmin(req);
   if (denied) return denied;
 
-  const { data, error } = await supabaseAdmin.from("event_types").select("id, events(count)");
+  const { data, error } = await supabaseAdmin
+    .from("event_types")
+    .select("id, split_from, events(count)");
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json(
-    Object.fromEntries((data || []).map((t: any) => [t.id, t.events?.[0]?.count ?? 0]))
-  );
+  return NextResponse.json(Object.fromEntries(countUses(data || [])));
 }
 
 export async function POST(req: NextRequest) {
@@ -30,6 +31,7 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json();
   const category = (body.category as string)?.trim();
+  const subcategory = ((body.subcategory as string) ?? "").trim();
   const name = (body.name as string)?.trim();
   const pointValue = Number(body.point_value);
 
@@ -43,10 +45,10 @@ export async function POST(req: NextRequest) {
   const { data, error } = await supabaseAdmin
     .from("event_types")
     .upsert(
-      { category, name, point_value: pointValue, active: true },
-      { onConflict: "category,name" }
+      { category, subcategory, name, point_value: pointValue, active: true },
+      { onConflict: "category,subcategory,name" }
     )
-    .select("id, category, name, point_value, active")
+    .select("id, category, subcategory, name, point_value, active")
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });

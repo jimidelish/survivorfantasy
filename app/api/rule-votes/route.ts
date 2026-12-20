@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
 import { requireUser } from "@/lib/session";
+import { countUses } from "@/lib/eventUse";
 import { VOTE_SEASON_NUMBER, parseBallot } from "@/lib/ruleVote";
 
 // The rules vote (/vote). One ballot per user, changeable anytime — there's
@@ -23,8 +24,7 @@ async function loadVote(userId: string) {
   const [events, ballots, users] = await Promise.all([
     supabaseAdmin
       .from("event_types")
-      .select("id, category, name, point_value, events(count)")
-      .eq("active", true)
+      .select("id, category, subcategory, name, point_value, active, split_from, events(count)")
       .in("events.episode_id", (episodes || []).map((e) => e.id))
       .order("category", { ascending: true })
       .order("name", { ascending: true }),
@@ -35,12 +35,16 @@ async function loadVote(userId: string) {
   const error = events.error || ballots.error || users.error;
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
+  const uses = countUses(events.data || []);
   const byUser = new Map((ballots.data || []).map(({ user_id, ...ballot }) => [user_id, ballot]));
   return NextResponse.json({
-    events: (events.data || []).map(({ events: counts, ...ev }) => ({
-      ...ev,
-      used: (counts as unknown as { count: number }[])[0]?.count ?? 0,
-    })),
+    events: (events.data || [])
+      .filter((ev) => ev.active)
+      .map(({ events: _events, active: _active, split_from, ...ev }) => ({
+        ...ev,
+        used: uses.get(ev.id) ?? 0,
+        used_before_split: !!split_from,
+      })),
     ballot: byUser.get(userId) ?? null,
     total_users: (users.data || []).length,
     results: byUser.has(userId)

@@ -3,7 +3,7 @@ import supabaseAdmin from "@/lib/supabaseAdmin";
 import { requireAdmin } from "@/lib/session";
 import { TriggerEffect, getObtainEventFor } from "@/lib/eventTriggers";
 
-// Completes the "Advantage Given to/Used for Someone Else" trigger, which
+// Completes the "Played: For Someone Else" trigger, which
 // can't apply automatically since it needs to know which advantage, and
 // whether it was given away or just used. Called from the follow-up modal
 // shown after logging that event type.
@@ -89,31 +89,30 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     // this advantage type has no standalone "Obtains" event (e.g. Beware
     // Advantage, Shot in the Dark).
     const obtainEvent = getObtainEventFor(advantage.type);
-    if (obtainEvent) {
-      const { data: eventType } = await supabaseAdmin
-        .from("event_types")
-        .select("id, point_value")
-        .eq("category", obtainEvent.category)
-        .eq("name", obtainEvent.name)
-        .eq("active", true)
-        .maybeSingle();
+    const { data: eventType } = await supabaseAdmin
+      .from("event_types")
+      .select("id, point_value")
+      .eq("category", obtainEvent.category)
+      .eq("subcategory", obtainEvent.subcategory)
+      .eq("name", obtainEvent.name)
+      .eq("active", true)
+      .maybeSingle();
 
-      if (eventType) {
-        const { data: newEvent } = await supabaseAdmin
-          .from("events")
-          .insert({
-            episode_id: event.episode_id,
-            survivor_id: recipientId,
-            event_type_id: eventType.id,
-            point_value: eventType.point_value,
-            entered_by_user_id: event.entered_by_user_id,
-          })
-          .select(
-            "id, episode_id, survivor_id, event_type_id, point_value, created_at, survivors(name), event_types(category, name)"
-          )
-          .single();
-        createdEvent = newEvent || null;
-      }
+    if (eventType) {
+      const { data: newEvent } = await supabaseAdmin
+        .from("events")
+        .insert({
+          episode_id: event.episode_id,
+          survivor_id: recipientId,
+          event_type_id: eventType.id,
+          point_value: eventType.point_value,
+          entered_by_user_id: event.entered_by_user_id,
+        })
+        .select(
+          "id, episode_id, survivor_id, event_type_id, point_value, created_at, survivors(name), event_types(category, subcategory, name)"
+        )
+        .single();
+      createdEvent = newEvent || null;
     }
   }
 

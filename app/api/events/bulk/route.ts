@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import supabaseAdmin from "@/lib/supabaseAdmin";
 import { requireAdmin } from "@/lib/session";
 import { getTriggerAction } from "@/lib/eventTriggers";
+import { eventLabel } from "@/lib/eventCategories";
+import { EventType } from "@/lib/types";
 import { applyTrigger } from "@/lib/triggerEngine";
 import { lockPicksForEpisode } from "@/lib/lockPicks";
 
@@ -37,7 +39,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // event_type_ids can contain repeats (e.g. logging "Shares Knowledge"
+  // event_type_ids can contain repeats (e.g. logging "Shares Information"
   // for a quantity > 1 — see QuantityStepper on the Episode Events page),
   // so validate against the de-duplicated set: a `WHERE id IN (...)` query
   // only ever returns one row per id no matter how many times it's
@@ -75,7 +77,7 @@ export async function POST(req: NextRequest) {
     .from("events")
     .insert(rows)
     .select(
-      "id, episode_id, survivor_id, event_type_id, point_value, created_at, survivors(name), event_types(category, name)"
+      "id, episode_id, survivor_id, event_type_id, point_value, created_at, survivors(name), event_types(category, subcategory, name)"
     );
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -84,12 +86,11 @@ export async function POST(req: NextRequest) {
   const pendingTransfers: { event_id: string; survivor_id: string; survivor_name: string }[] = [];
 
   for (const ev of data || []) {
-    const category = (ev as any).event_types?.category;
-    const name = (ev as any).event_types?.name;
+    const type = (ev as any).event_types as EventType | null;
     const survivorName = (ev as any).survivors?.name || "Survivor";
-    if (!category || !name) continue;
+    if (!type) continue;
 
-    const action = getTriggerAction(category, name);
+    const action = getTriggerAction(type);
     if (!action) continue;
 
     if (action.kind === "advantage_transfer") {
@@ -98,7 +99,7 @@ export async function POST(req: NextRequest) {
     }
 
     const { effect, warning } = await applyTrigger(ev.survivor_id, action);
-    if (warning) warnings.push(`${survivorName} — ${name}: ${warning}`);
+    if (warning) warnings.push(`${survivorName} — ${eventLabel(type)}: ${warning}`);
     if (effect) {
       await supabaseAdmin.from("events").update({ trigger_effect: effect }).eq("id", ev.id);
     }
