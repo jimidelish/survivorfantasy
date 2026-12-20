@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import CategoryLabel from "@/components/CategoryLabel";
-import { eventLabel, groupByCategory } from "@/lib/eventCategories";
+import SubcategoryPill from "@/components/SubcategoryPill";
+import { eventLabel, groupByCategory, groupBySubcategory } from "@/lib/eventCategories";
 import { AppUser, LOCAL_STORAGE_KEY } from "@/lib/types";
 import {
   BALANCE_SECTION_ID,
@@ -92,7 +93,7 @@ export default function VotePage() {
   }
 
   const categories = useMemo(
-    () => groupByCategory([...(data?.events ?? [])].sort((a, b) => b.used - a.used)),
+    () => groupByCategory(data?.events ?? []),
     [data]
   );
 
@@ -507,35 +508,40 @@ function BalanceEditor({
           <h3 className="mt-5 font-display text-base">
             <CategoryLabel category={category} />
           </h3>
-          {events.map((ev) => {
-            const entry = entries[ev.id];
-            const invalid = !!entry?.text.trim() && !isValidPoints(entry.text);
-            return (
-              <div key={ev.id} className={EDIT_ROW}>
-                <span className="col-span-4 break-words sm:col-span-1">{eventLabel(ev)}</span>
-                <span className="text-center text-muted">
-                  {ev.used}
-                  {ev.used_before_split && "*"}
-                </span>
-                <ValueButton event={ev} kind="current" entry={entry} onChange={onChange} />
-                <ValueButton event={ev} kind="suggested" entry={entry} onChange={onChange} />
-                <input
-                  type="text"
-                  aria-label={`Your number for ${eventLabel(ev)}`}
-                  aria-invalid={invalid}
-                  value={entry?.text ?? ""}
-                  onChange={(e) => onChange(ev.id, e.target.value)}
-                  className={`w-full rounded-md border bg-jungle px-2 py-1 text-center text-sm ${
-                    invalid
-                      ? "border-ember"
-                      : entry?.group
-                      ? "border-dashed border-muted/60 text-muted"
-                      : "border-surface2"
-                  }`}
-                />
-              </div>
-            );
-          })}
+          {groupBySubcategory(category, events).map(([subcategory, items]) => (
+            <div key={subcategory} className="mt-3">
+              {subcategory && <SubcategoryPill category={category} name={subcategory} />}
+              {items.map((ev) => {
+                const entry = entries[ev.id];
+                const invalid = !!entry?.text.trim() && !isValidPoints(entry.text);
+                return (
+                  <div key={ev.id} className={EDIT_ROW}>
+                    <span className="col-span-4 break-words sm:col-span-1">{ev.name}</span>
+                    <span className="text-center text-muted">
+                      {ev.used}
+                      {ev.used_before_split && "*"}
+                    </span>
+                    <ValueButton event={ev} kind="current" entry={entry} onChange={onChange} />
+                    <ValueButton event={ev} kind="suggested" entry={entry} onChange={onChange} />
+                    <input
+                      type="text"
+                      aria-label={`Your number for ${eventLabel(ev)}`}
+                      aria-invalid={invalid}
+                      value={entry?.text ?? ""}
+                      onChange={(e) => onChange(ev.id, e.target.value)}
+                      className={`w-full rounded-md border bg-jungle px-2 py-1 text-center text-sm ${
+                        invalid
+                          ? "border-ember"
+                          : entry?.group
+                          ? "border-dashed border-muted/60 text-muted"
+                          : "border-surface2"
+                      }`}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          ))}
         </div>
       ))}
     </div>
@@ -645,39 +651,44 @@ function Results({
               {isAdmin && <span className="text-center">Average</span>}
               {isAdmin && <span className="text-center">Without group votes</span>}
             </div>
-            {events.map((ev) => {
-              const tally = tallyEvent(ev.id, results);
-              return (
-                <details key={ev.id} className="border-b border-surface2 py-1.5">
-                  <summary className={`${row} cursor-pointer`}>
-                    <span className={`break-words ${nameCell}`}>{eventLabel(ev)}</span>
-                    <span className="text-center text-muted">{ev.point_value}</span>
-                    <span className="text-center text-gold">{formatPoints(tally.result)}</span>
-                    {isAdmin && (
-                      <span className="text-center">{formatPoints(tally.averageAll)}</span>
-                    )}
-                    {isAdmin && (
-                      <span className="text-center">{formatPoints(tally.averageTyped)}</span>
-                    )}
-                  </summary>
-                  <div className="py-1 text-xs text-muted">
-                    {tally.typed.length > 0 && (
-                      <p>
-                        Chose a number:{" "}
-                        {tally.typed.map((v) => `${v.user_name} ${v.value}`).join(", ")}
-                      </p>
-                    )}
-                    {tally.agreed.length > 0 && (
-                      <p>
-                        Agreed with all suggestions:{" "}
-                        {tally.agreed.map((v) => `${v.user_name} ${v.value}`).join(", ")}
-                      </p>
-                    )}
-                    {tally.result === null && <p>No votes yet.</p>}
-                  </div>
-                </details>
-              );
-            })}
+            {groupBySubcategory(category, events).map(([subcategory, items]) => (
+              <div key={subcategory} className="mt-3">
+                {subcategory && <SubcategoryPill category={category} name={subcategory} />}
+                {items.map((ev) => {
+                  const tally = tallyEvent(ev.id, results);
+                  return (
+                    <details key={ev.id} className="border-b border-surface2 py-1.5">
+                      <summary className={`${row} cursor-pointer`}>
+                        <span className={`break-words ${nameCell}`}>{ev.name}</span>
+                        <span className="text-center text-muted">{ev.point_value}</span>
+                        <span className="text-center text-gold">{formatPoints(tally.result)}</span>
+                        {isAdmin && (
+                          <span className="text-center">{formatPoints(tally.averageAll)}</span>
+                        )}
+                        {isAdmin && (
+                          <span className="text-center">{formatPoints(tally.averageTyped)}</span>
+                        )}
+                      </summary>
+                      <div className="py-1 text-xs text-muted">
+                        {tally.typed.length > 0 && (
+                          <p>
+                            Chose a number:{" "}
+                            {tally.typed.map((v) => `${v.user_name} ${v.value}`).join(", ")}
+                          </p>
+                        )}
+                        {tally.agreed.length > 0 && (
+                          <p>
+                            Agreed with all suggestions:{" "}
+                            {tally.agreed.map((v) => `${v.user_name} ${v.value}`).join(", ")}
+                          </p>
+                        )}
+                        {tally.result === null && <p>No votes yet.</p>}
+                      </div>
+                    </details>
+                  );
+                })}
+              </div>
+            ))}
           </details>
         ))}
         <Comments sectionId={BALANCE_SECTION_ID} results={results} />
