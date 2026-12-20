@@ -98,7 +98,8 @@ deployed on Vercel's free tier, connected to a GitHub repo for auto-deploy on pu
   first. While the episode is hidden from that admin, the "×N" counts only
   include what they logged themselves. Buttons show one group at a time
   (Most used, then each category); Advantages asks Obtains or Uses, then
-  which, from the " - Obtains"/" - Uses" names. Search covers them all, and rarely
+  which, from the " - Obtains"/" - Uses" names, and other such choices are
+  listed by event name in `EVENT_PICKERS` (`lib/eventCategories.ts`). Search covers them all, and rarely
   used events are never left out (`GET /api/admin/event-types`, counts across all seasons).
   Episode Events is readable by every signed-in user, but logging/undo/
   Clear all events are gated to `user.is_admin` client-side (same pattern

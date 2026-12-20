@@ -10,7 +10,12 @@ import {
   getAdvantageColor,
 } from "@/lib/types";
 import { getTriggerAction } from "@/lib/eventTriggers";
-import { ADVANTAGES_CATEGORY, getCategoryStyle, groupByCategory } from "@/lib/eventCategories";
+import {
+  ADVANTAGES_CATEGORY,
+  EVENT_PICKERS,
+  getCategoryStyle,
+  groupByCategory,
+} from "@/lib/eventCategories";
 import CategoryLabel from "@/components/CategoryLabel";
 import SurvivorAvatar from "@/components/SurvivorAvatar";
 
@@ -361,17 +366,13 @@ export default function EventRecorder({
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                     {mostUsed.map((t) => eventButton(t, t.name, t.category))}
                   </div>
-                ) : openTab === ADVANTAGES_CATEGORY ? (
-                  <AdvantageButtons
+                ) : (
+                  <CategoryButtons
+                    key={openTab}
+                    category={openTab}
                     types={byUse.filter((t) => t.category === openTab)}
                     customColors={customAdvantageColors}
                     holding={holding}
-                    eventButton={eventButton}
-                  />
-                ) : (
-                  <CategoryButtons
-                    color={getCategoryStyle(openTab).color}
-                    types={byUse.filter((t) => t.category === openTab)}
                     eventButton={eventButton}
                   />
                 )}
@@ -430,107 +431,125 @@ function EntryRow({
 
 type EventButton = (type: EventType, label?: React.ReactNode) => React.ReactNode;
 
-const OBTAINS_OR_USES = / - (Obtains|Uses)$/;
+// One button that opens a choice of related events.
+interface Picker {
+  label: string;
+  question: string;
+  choices: { type: EventType; label: React.ReactNode }[];
+}
 
-// Getting or using an advantage takes two taps: Obtains or Uses, then which
-// advantage. Everything else in the category is listed below.
-function AdvantageButtons({
+function advantagePickers(
+  types: EventType[],
+  customColors: Record<string, string>,
+  holding: string[]
+): Picker[] {
+  return ["Obtains", "Uses"].map((verb) => ({
+    label: `${verb} an advantage`,
+    question: `${verb} which advantage?`,
+    choices: types
+      .filter((t) => t.name.endsWith(` - ${verb}`))
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((type) => {
+        const name = type.name.slice(0, -` - ${verb}`.length);
+        const action = getTriggerAction(type.category, type.name);
+        const has =
+          verb === "Uses" &&
+          !!action &&
+          "advantageType" in action &&
+          holding.includes(action.advantageType);
+        return {
+          type,
+          label: (
+            <>
+              <span
+                aria-hidden="true"
+                className="mr-2 inline-block h-2.5 w-2.5 rounded-full"
+                style={{ backgroundColor: advantageColor(type, name, customColors) }}
+              />
+              {name}
+              {has && <span className="block text-[11px] text-gold">Has one</span>}
+            </>
+          ),
+        };
+      }),
+  }));
+}
+
+// One category's buttons: first the ones that open a choice, then events with
+// their own button, then small sets under a shared label, such as every
+// Jeffism under "Jeffism".
+function CategoryButtons({
+  category,
   types,
   customColors,
   holding,
   eventButton,
 }: {
+  category: string;
   types: EventType[];
   customColors: Record<string, string>;
   holding: string[]; // advantage types the one selected survivor has
   eventButton: EventButton;
 }) {
-  const [action, setAction] = useState<"Obtains" | "Uses" | null>(null);
-  const choices = types
-    .filter((t) => action && t.name.endsWith(` - ${action}`))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const [openLabel, setOpenLabel] = useState<string | null>(null);
 
-  return (
-    <>
-      <div className="grid grid-cols-2 gap-2">
-        {(["Obtains", "Uses"] as const).map((a) => (
-          <button
-            key={a}
-            type="button"
-            aria-expanded={action === a}
-            onClick={() => setAction(action === a ? null : a)}
-            className={`rounded-md border px-3 py-3 font-display text-base ${
-              action === a
-                ? "border-gold bg-surface2 text-gold"
-                : "border-surface2 bg-surface hover:border-gold/50"
-            }`}
-          >
-            {a} an advantage
-          </button>
-        ))}
-      </div>
-      {action && (
-        <div className="mt-2 rounded-md border border-gold/40 p-3">
-          <p className="text-sm text-muted">{action} which advantage?</p>
-          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {choices.map((t) => {
-              const name = t.name.replace(OBTAINS_OR_USES, "");
-              const trigger = getTriggerAction(t.category, t.name);
-              const has =
-                action === "Uses" &&
-                !!trigger &&
-                "advantageType" in trigger &&
-                holding.includes(trigger.advantageType);
-              return eventButton(
-                t,
-                <>
-                  <span
-                    aria-hidden="true"
-                    className="mr-2 inline-block h-2.5 w-2.5 rounded-full"
-                    style={{ backgroundColor: advantageColor(t, name, customColors) }}
-                  />
-                  {name}
-                  {has && <span className="block text-[11px] text-gold">Has one</span>}
-                </>
-              );
-            })}
-          </div>
-        </div>
-      )}
-      <div className="mt-4">
-        <CategoryButtons
-          color={getCategoryStyle(ADVANTAGES_CATEGORY).color}
-          types={types.filter((t) => !OBTAINS_OR_USES.test(t.name))}
-          eventButton={eventButton}
-        />
-      </div>
-    </>
-  );
-}
+  const pickers = (
+    category === ADVANTAGES_CATEGORY
+      ? advantagePickers(types, customColors, holding)
+      : (EVENT_PICKERS[category] ?? []).map(({ label, events }) => ({
+          label,
+          question: `${label}: which one?`,
+          choices: types
+            .filter((t) => events.includes(t.name))
+            .map((type) => ({
+              type,
+              label: type.name.replace(/^Mentions /, "").replace(/ Challenge - Win$/, ""),
+            })),
+        }))
+  ).filter((p) => p.choices.length > 0);
+  const open = pickers.find((p) => p.label === openLabel);
+  const inPicker = new Set(pickers.flatMap((p) => p.choices.map((c) => c.type)));
+  const others = types.filter((t) => !inPicker.has(t));
 
-// One category's buttons. Related events go together under one label, such as
-// every Jeffism under "Jeffism". Everything else is listed above those.
-function CategoryButtons({
-  color,
-  types,
-  eventButton,
-}: {
-  color: string;
-  types: EventType[];
-  eventButton: EventButton;
-}) {
   const grouped = new Map<string, EventType[]>();
-  for (const t of types) {
+  for (const t of others) {
     const i = t.name.indexOf(" - ");
     if (i !== -1) grouped.set(t.name.slice(0, i), [...(grouped.get(t.name.slice(0, i)) ?? []), t]);
   }
   // A label for a single event is just clutter.
   const groups = Array.from(grouped.entries()).filter(([, items]) => items.length > 1);
   const inGroup = new Set(groups.flatMap(([, items]) => items));
-  const standalone = types.filter((t) => !inGroup.has(t));
+  const standalone = others.filter((t) => !inGroup.has(t));
 
   return (
     <div className="space-y-3">
+      {pickers.length > 0 && (
+        <div className="grid grid-cols-2 gap-2">
+          {pickers.map(({ label }) => (
+            <button
+              key={label}
+              type="button"
+              aria-expanded={label === open?.label}
+              onClick={() => setOpenLabel(label === open?.label ? null : label)}
+              className={`rounded-md border px-3 py-3 font-display text-base ${
+                label === open?.label
+                  ? "border-gold bg-surface2 text-gold"
+                  : "border-surface2 bg-surface hover:border-gold/50"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {open && (
+        <div className="rounded-md border border-gold/40 p-3">
+          <p className="text-sm text-muted">{open.question}</p>
+          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {open.choices.map((c) => eventButton(c.type, c.label))}
+          </div>
+        </div>
+      )}
       {standalone.length > 0 && (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {standalone.map((t) => eventButton(t))}
@@ -540,7 +559,7 @@ function CategoryButtons({
         <div key={name}>
           <span
             className="inline-block rounded-full px-3 py-1 text-xs font-semibold text-jungle"
-            style={{ backgroundColor: color }}
+            style={{ backgroundColor: getCategoryStyle(category).color }}
           >
             {name}
           </span>

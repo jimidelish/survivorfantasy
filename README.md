@@ -270,8 +270,9 @@ unlocks it. Signed-out visitors only see scores by survivor.
   buttons show a count such as "×3" for the selected survivor. Survivors are
   grouped by tribe, with anyone out of the game behind a "show" link. Buttons
   switch between your 12 most-logged events and each category (styled in
-  `lib/eventCategories.ts`), most-used first. Under Advantages, choose Obtains
-  or Uses, then which advantage. A search box covers every category. **Select several**, or tapping a tribe's name, logs one event for
+  `lib/eventCategories.ts`), most-used first. Some buttons
+  open a choice: Obtains or Uses, then which advantage; "Mentions Person",
+  then who; "Wins Challenge", then which (`EVENT_PICKERS` in that file). A search box covers every category. **Select several**, or tapping a tribe's name, logs one event for
   a whole group. "Just logged" has an Undo for each tap, even while the
   episode is hidden from you. Eliminations, the season winner, and the first
   event of an episode (which locks picks) ask for confirmation. "Clear all

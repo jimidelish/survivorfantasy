@@ -122,7 +122,7 @@ export const EVENT_TRIGGERS: TriggerDefinition[] = [
   { category: "Tribal & Endgame", name: "Eliminated - Medical", action: { kind: "set_eliminated" } },
   { category: "Tribal & Endgame", name: "Eliminated - Quits the Game", action: { kind: "set_eliminated" } },
   { category: "Tribal & Endgame", name: "Eliminated - Voted Out", action: { kind: "set_eliminated" } },
-  { category: "Tribal & Endgame", name: "Loses their vote", action: { kind: "lose_vote" } },
+  { category: "Game Event", name: "Loses their vote", action: { kind: "lose_vote" } },
 ];
 
 export const ELIMINATION_EVENT_NAMES = EVENT_TRIGGERS.filter(
