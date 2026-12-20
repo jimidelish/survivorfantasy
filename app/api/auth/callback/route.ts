@@ -24,7 +24,9 @@ export async function GET(req: NextRequest) {
     return back("error=expired");
   }
   const code = req.nextUrl.searchParams.get("code");
-  const google = code ? await finishGoogleSignIn(code, pending.verifier) : null;
+  const google = code
+    ? await finishGoogleSignIn(code, pending.verifier, `${req.nextUrl.origin}/api/auth/callback`)
+    : null;
   if (!google) return back("error=google");
 
   const { data: existing, error } = await supabaseAdmin

@@ -381,8 +381,12 @@ unlocks it. Signed-out visitors only see scores by survivor.
   that Google account can sign in as them. The server works out who's asking
   from a 90-day signed cookie (`lib/session.ts`), never from what the browser
   says. The Google client ID and secret live in Supabase (Authentication >
-  Providers > Google), not in this app. Supabase's URL settings must allow
-  `<site>/api/auth/callback`.
+  Providers > Google). Put the same two in Vercel as `GOOGLE_CLIENT_ID` and
+  `GOOGLE_CLIENT_SECRET` and Google sends people straight back to this site,
+  so its sign-in screen names the site instead of Supabase's address. Add
+  `<site>/api/auth/callback` to the Google client's authorized redirect URIs
+  *before* that, or sign-in breaks. Remove the two settings and redeploy to go
+  back. Without them, Supabase's URL settings must allow that address.
 - **Advantages** are modeled as their own table
   (`survivor_advantages`) rather than a single field on `survivors`,
   specifically so a survivor can hold more than one at a time (e.g. an Idol

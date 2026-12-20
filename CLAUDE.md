@@ -42,7 +42,9 @@ deployed on Vercel's free tier, connected to a GitHub repo for auto-deploy on pu
   user (`users.auth_user_id`); `name` and `password` (shared
   `ADMIN_ACCESS_PASSWORD`, admins only) are the old ways in and stop working
   for a user the moment they connect Google. Supabase Auth is only used for
-  the Google handshake (`lib/googleAuth.ts`, `/api/auth/*`); the app never
+  the Google handshake (`lib/googleAuth.ts`, `/api/auth/*`), which goes straight
+  to Google when `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` are set, otherwise
+  through Supabase, with the same `auth_user_id` either way; the app never
   uses Supabase's own sessions. Existing players connect through a one-time
   personal link from Admin > Players (`player_links`, hash only, token after
   the `#` in `/connect#...`). Once everyone has connected, the name/password
