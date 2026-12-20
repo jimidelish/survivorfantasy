@@ -87,11 +87,17 @@ deployed on Vercel's free tier, connected to a GitHub repo for auto-deploy on pu
 - **Events snapshot their point value** at the moment they're logged
   (`events.point_value` is a copy of `event_types.point_value` at insert
   time), so later balance changes to `event_types` never rewrite history.
-  Episode Events (`/events`) logs in bulk: checking N survivors and M event
-  types and clicking "Log event(s)" creates N×M individual event rows in
-  one call to `POST /api/events/bulk` (one scene, multiple people and/or
-  multiple things at once) — there's no grouping concept above the
-  individual `events` rows, so each one still undoes independently.
+  Episode Events (`/events`) is tap-to-log (`app/events/EventRecorder.tsx`):
+  tap a survivor, then an event, and it saves, because 86% of Season 51's
+  saves were one person doing one thing. `app/events/page.tsx` queues saves
+  and undos so they run one at a time in tap order; keep new writes in that
+  queue. Each tap calls `POST /api/events/bulk`, which creates one `events`
+  row per survivor × event type; there's no grouping above the rows, the
+  page just remembers which ones a tap made so Undo can remove them.
+  Eliminations, the winner, and the first event of an unlocked episode ask
+  first. While the episode is hidden from that admin, the "×N" counts only
+  include what they logged themselves. No event is ever hidden: most-used
+  ones come first (`GET /api/admin/event-types`, counts across all seasons).
   Episode Events is readable by every signed-in user, but logging/undo/
   Clear all events are gated to `user.is_admin` client-side (same pattern
   as Update Survivors, Assign Tribes, Scoring Guide's edit controls), and

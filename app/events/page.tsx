@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AppUser,
@@ -10,26 +10,17 @@ import {
   SurvivorEvent,
   Tribe,
   LOCAL_STORAGE_KEY,
-  ADVANTAGE_COLORS,
-  getAdvantageColor,
 } from "@/lib/types";
-import { getTriggerAction } from "@/lib/eventTriggers";
+import { getTriggerAction, WINNER_EVENT } from "@/lib/eventTriggers";
 import { useWatchProgress } from "@/lib/useWatchProgress";
-import SurvivorAvatar from "@/components/SurvivorAvatar";
 import WatchLink from "@/components/WatchLink";
+import EventRecorder, { LogEntry } from "./EventRecorder";
 
 interface PendingTransfer {
   event_id: string;
   survivor_id: string;
   survivor_name: string;
 }
-
-// The one event type that can be logged more than once per survivor in a
-// single click — a quantity stepper appears next to its checkbox, and
-// logging it N times just repeats its id N times in the bulk request
-// (app/api/events/bulk's route has no dedup, so this needs no server
-// change at all).
-const REPEATABLE_EVENT_NAME = "Shares Knowledge";
 
 export default function EventsPage() {
   const router = useRouter();
@@ -42,16 +33,9 @@ export default function EventsPage() {
   const [events, setEvents] = useState<SurvivorEvent[]>([]);
 
   const [episodeId, setEpisodeId] = useState("");
-  const [selectedSurvivorIds, setSelectedSurvivorIds] = useState<Set<string>>(new Set());
-  const [selectedEventTypeIds, setSelectedEventTypeIds] = useState<Set<string>>(new Set());
-  // event_type_id -> how many times to log it per survivor — only ever
-  // shown/used for REPEATABLE_EVENT_NAME, but keyed generically.
-  const [eventQuantities, setEventQuantities] = useState<Record<string, number>>({});
-  const [toggledTribeIds, setToggledTribeIds] = useState<Set<string>>(new Set());
-  const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set());
-  const [submitting, setSubmitting] = useState(false);
+  // What this admin has logged since opening the page, newest first.
+  const [entries, setEntries] = useState<LogEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [warnings, setWarnings] = useState<string[]>([]);
   const [pendingTransfers, setPendingTransfers] = useState<PendingTransfer[]>([]);
 
   // "all", "mypicks", or a survivor id.
@@ -98,15 +82,43 @@ export default function EventsPage() {
     });
   }, [user]);
 
+  // Saves and undos run one at a time, in the order they were tapped, so
+  // quick taps can't race each other (an elimination and its undo, say).
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const enqueue = useCallback((task: () => Promise<void>) => {
+    queue.current = queue.current.then(task).catch(() => {});
+  }, []);
+  const nextKey = useRef(1);
+  const episodeIdRef = useRef("");
+  const lockConfirmedFor = useRef("");
+
+  const refreshEvents = useCallback(async () => {
+    const id = episodeIdRef.current;
+    if (!id) return;
+    const res = await fetch(`/api/events?episode_id=${id}`);
+    if (!res.ok) throw new Error();
+    const list = await res.json();
+    if (episodeIdRef.current === id) setEvents(list);
+  }, []);
+
+  // Don't let a tap that's still saving be lost by closing the page.
+  const unsaved = entries.some((e) => e.status === "saving" || e.status === "undoing");
   useEffect(() => {
+    if (!unsaved) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsaved]);
+
+  useEffect(() => {
+    episodeIdRef.current = episodeId;
     if (!episodeId) return;
-    fetch(`/api/events?episode_id=${episodeId}`)
-      .then((r) => r.json())
-      .then(setEvents);
+    setEvents([]);
+    enqueue(refreshEvents);
     // Reset the filter when switching episodes — "My picks"/a specific
     // survivor carried over from a different episode isn't meaningful.
     setEventFilter("all");
-  }, [episodeId]);
+  }, [episodeId, enqueue, refreshEvents]);
 
   useEffect(() => {
     if (!user || !episodeId) return;
@@ -124,6 +136,12 @@ export default function EventsPage() {
   // separate capabilities (the admin form below stays usable regardless).
   const watchedThrough = watch.progress?.watchedThrough ?? 0;
   const eventsHidden = !currentEpisode || !watch.progress || currentEpisode.number > watchedThrough;
+
+  const episodeEntries = entries.filter((e) => e.episodeId === episodeId);
+  const ownEventIds = new Set(episodeEntries.flatMap((e) => e.eventIds));
+  // While the episode is hidden, the recorder only counts what this admin
+  // logged, not what another admin who's ahead of them did.
+  const recorderEvents = eventsHidden ? events.filter((ev) => ownEventIds.has(ev.id)) : events;
 
   const filteredEvents = useMemo(() => {
     let list = events;
@@ -145,126 +163,94 @@ export default function EventsPage() {
     [filteredEvents]
   );
 
-  const groupedEventTypes = useMemo(() => {
-    const groups = new Map<string, EventType[]>();
-    for (const t of eventTypes) {
-      if (!groups.has(t.category)) groups.set(t.category, []);
-      groups.get(t.category)!.push(t);
+  async function refreshSurvivors() {
+    const res = await fetch("/api/survivors");
+    if (res.ok) setSurvivors(await res.json());
+  }
+
+  function updateEntry(key: number, patch: Partial<LogEntry>) {
+    setEntries((prev) => prev.map((e) => (e.key === key ? { ...e, ...patch } : e)));
+  }
+
+  // Returns false if the admin backed out of a confirmation.
+  function logEvent(who: Survivor[], type: EventType): boolean {
+    if (!currentEpisode || !user) return false;
+    const names = who.map((s) => s.name);
+    const action = getTriggerAction(type.category, type.name);
+    const isWinner = type.category === WINNER_EVENT.category && type.name === WINNER_EVENT.name;
+
+    // One tap logs, so the few that are a big deal to get wrong ask first.
+    const asks: string[] = [];
+    if (action?.kind === "set_eliminated" || isWinner) {
+      asks.push(`Log "${type.name}" for ${names.join(", ")}?`);
     }
-    return Array.from(groups.entries())
-      .map(
-        ([category, types]) =>
-          [category, [...types].sort((a, b) => a.name.localeCompare(b.name))] as [
-            string,
-            EventType[]
-          ]
-      )
-      .sort((a, b) => a[0].localeCompare(b[0]));
-  }, [eventTypes]);
+    const locks = !currentEpisode.locked && lockConfirmedFor.current !== currentEpisode.id;
+    if (locks) {
+      asks.push(
+        `This locks Episode ${currentEpisode.number} picks in every game. Undo won't unlock them.`
+      );
+    }
+    if (asks.length > 0 && !window.confirm(asks.join("\n\n"))) return false;
+    if (locks) lockConfirmedFor.current = currentEpisode.id;
 
-  function toggleSurvivor(id: string) {
-    setSelectedSurvivorIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
+    const epId = currentEpisode.id;
+    const key = nextKey.current++;
+    setEntries((prev) => [
+      {
+        key,
+        episodeId: epId,
+        survivorNames: names,
+        eventName: type.name,
+        points: type.point_value,
+        status: "saving",
+        eventIds: [],
+        warnings: [],
+        error: null,
+      },
+      ...prev,
+    ]);
 
-  function toggleEventType(id: string) {
-    setSelectedEventTypeIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
-
-  function toggleCategory(category: string) {
-    setExpandedCategories((prev) => {
-      const next = new Set(prev);
-      if (next.has(category)) next.delete(category);
-      else next.add(category);
-      return next;
-    });
-  }
-
-  // A pure on/off toggle per tribe: turning it on checks every survivor
-  // currently on that tribe, turning it off unchecks them — independent of
-  // any other manual checkbox changes (it doesn't try to track whether
-  // members are still all checked afterward).
-  function toggleTribe(tribe: Tribe) {
-    const turningOn = !toggledTribeIds.has(tribe.id);
-    const memberIds = survivors.filter((s) => s.current_tribe_id === tribe.id).map((s) => s.id);
-
-    setToggledTribeIds((prev) => {
-      const next = new Set(prev);
-      if (turningOn) next.add(tribe.id);
-      else next.delete(tribe.id);
-      return next;
-    });
-
-    setSelectedSurvivorIds((prev) => {
-      const next = new Set(prev);
-      for (const id of memberIds) {
-        if (turningOn) next.add(id);
-        else next.delete(id);
+    enqueue(async () => {
+      let res: Response;
+      let data: any;
+      try {
+        res = await fetch("/api/events/bulk", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            episode_id: epId,
+            survivor_ids: who.map((s) => s.id),
+            event_type_ids: [type.id],
+            entered_by_user_id: user.id,
+          }),
+        });
+        data = await res.json();
+      } catch {
+        updateEntry(key, {
+          status: "failed",
+          error: "the connection dropped. It may have gone through, so refresh the page to check.",
+        });
+        return;
       }
-      return next;
+      if (!res.ok) {
+        updateEntry(key, { status: "failed", error: data.error || "Something went wrong." });
+        return;
+      }
+      updateEntry(key, {
+        status: "saved",
+        eventIds: data.events.map((ev: SurvivorEvent) => ev.id),
+        warnings: data.warnings || [],
+      });
+      if (episodeIdRef.current === epId) setEvents((prev) => [...data.events, ...prev]);
+      // Logging an event locks that episode's picks server-side — mirror it
+      // here so the "Picks are locked" badge shows without a reload.
+      setEpisodes((prev) => prev.map((ep) => (ep.id === epId ? { ...ep, locked: true } : ep)));
+      if (locks) watch.refresh(); // the first event is what makes an episode count as aired
+      // Before the transfer prompt opens, since it lists what they're holding.
+      if (action) await refreshSurvivors().catch(() => {});
+      setPendingTransfers((prev) => [...prev, ...(data.pendingTransfers || [])]);
     });
-  }
-
-  function refreshSurvivors() {
-    fetch("/api/survivors")
-      .then((r) => r.json())
-      .then(setSurvivors);
-  }
-
-  async function logEvents(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setWarnings([]);
-    if (!episodeId || !user || selectedSurvivorIds.size === 0 || selectedEventTypeIds.size === 0) {
-      return;
-    }
-    setSubmitting(true);
-    // Repeating an id N times in this array logs it N times per survivor —
-    // the bulk route doesn't dedup, so this is all that's needed for
-    // REPEATABLE_EVENT_NAME's quantity.
-    const eventTypeIdsWithQuantity = Array.from(selectedEventTypeIds).flatMap((id) =>
-      Array(eventQuantities[id] ?? 1).fill(id)
-    );
-    const res = await fetch("/api/events/bulk", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        episode_id: episodeId,
-        survivor_ids: Array.from(selectedSurvivorIds),
-        event_type_ids: eventTypeIdsWithQuantity,
-        entered_by_user_id: user.id,
-      }),
-    });
-    const data = await res.json();
-    setSubmitting(false);
-    if (!res.ok) {
-      setError(data.error || "Something went wrong.");
-      return;
-    }
-    setEvents((prev) => [...data.events, ...prev]);
-    // Logging an event locks that episode's picks server-side — mirror it
-    // here so the "Picks are locked" badge shows without a reload.
-    setEpisodes((prev) => prev.map((ep) => (ep.id === episodeId ? { ...ep, locked: true } : ep)));
-    watch.refresh(); // the first event is what makes an episode count as aired
-    setWarnings(data.warnings || []);
-    setPendingTransfers(data.pendingTransfers || []);
-    if ((data.pendingTransfers || []).length > 0 || (data.warnings || []).length > 0) {
-      refreshSurvivors();
-    }
-    setSelectedSurvivorIds(new Set());
-    setSelectedEventTypeIds(new Set());
-    setEventQuantities({});
-    setToggledTribeIds(new Set());
-    setExpandedCategories(new Set());
+    return true;
   }
 
   function resolveTransfer(createdEvent?: SurvivorEvent) {
@@ -273,52 +259,65 @@ export default function EventsPage() {
     refreshSurvivors();
   }
 
-  function refreshEvents() {
-    if (!episodeId) return;
-    fetch(`/api/events?episode_id=${episodeId}`)
-      .then((r) => r.json())
-      .then(setEvents);
+  async function deleteEvent(id: string) {
+    const res = await fetch(`/api/events?id=${id}`, { method: "DELETE" });
+    if (!res.ok) throw new Error();
+    setEntries((prev) =>
+      prev
+        .map((e) =>
+          e.eventIds.includes(id) ? { ...e, eventIds: e.eventIds.filter((x) => x !== id) } : e
+        )
+        .filter((e) => e.status === "saving" || e.status === "failed" || e.eventIds.length > 0)
+    );
   }
 
-  async function undoEvent(id: string) {
-    await fetch(`/api/events?id=${id}`, { method: "DELETE" });
-    // Refetch rather than locally filtering out just this id — undoing a
-    // trigger event (e.g. an advantage transfer) can cascade-delete a
-    // second event server-side, which a local filter wouldn't know about.
-    refreshEvents();
-    refreshSurvivors();
+  // Refetches afterward rather than only dropping these ids — undoing a
+  // trigger event (e.g. an advantage transfer) can cascade-delete a second
+  // event server-side.
+  function undoEvents(ids: string[], entryKey?: number) {
+    setError(null);
+    if (entryKey) updateEntry(entryKey, { status: "undoing" });
+    enqueue(async () => {
+      try {
+        for (const id of ids) await deleteEvent(id);
+      } catch {
+        if (entryKey) updateEntry(entryKey, { status: "saved" });
+        setError("That didn't undo. Try again.");
+      }
+      await Promise.all([refreshSurvivors(), refreshEvents()]);
+    });
   }
 
-  async function clearAllEvents() {
-    if (!episodeId || events.length === 0) return;
-    const label = currentEpisode
-      ? `Episode ${currentEpisode.number}${currentEpisode.title ? ` — ${currentEpisode.title}` : ""}`
-      : "this episode";
+  function clearAllEvents() {
+    if (!currentEpisode || events.length === 0) return;
+    const epId = currentEpisode.id;
+    const label = `Episode ${currentEpisode.number}${currentEpisode.title ? ` — ${currentEpisode.title}` : ""}`;
     const confirmed = window.confirm(
       `Delete all ${events.length} event(s) logged for ${label}? This cannot be undone.`
     );
     if (!confirmed) return;
-    await fetch(`/api/events?episode_id=${episodeId}`, { method: "DELETE" });
-    setEvents([]);
-    refreshSurvivors();
+    setError(null);
+    enqueue(async () => {
+      try {
+        const res = await fetch(`/api/events?episode_id=${epId}`, { method: "DELETE" });
+        if (!res.ok) throw new Error();
+        setEntries((prev) => prev.filter((e) => e.episodeId !== epId));
+      } catch {
+        setError("The events weren't cleared. Try again.");
+      }
+      await Promise.all([refreshSurvivors(), refreshEvents()]);
+    });
   }
 
   if (!user) return null;
-
-  const totalEventTypeQuantity = Array.from(selectedEventTypeIds).reduce(
-    (sum, id) => sum + (eventQuantities[id] ?? 1),
-    0
-  );
-  const eventCount = selectedSurvivorIds.size * totalEventTypeQuantity;
 
   return (
     <div>
       <h1 className="font-display text-3xl font-semibold">Episode Events</h1>
       {user.is_admin ? (
         <p className="mt-2 text-sm text-muted">
-          Log what happened this episode. Points flow to whoever drafted each survivor,
-          multiplied by their assigned multiplier. Episode locking and the active episode
-          are managed from Admin &gt; Season Control.
+          Tap a survivor, then tap what they did. It's logged straight away for every game,
+          and tapping again logs it again.
         </p>
       ) : (
         <p className="mt-2 text-sm text-muted">
@@ -331,7 +330,7 @@ export default function EventsPage() {
         <select
           value={episodeId}
           onChange={(e) => setEpisodeId(e.target.value)}
-          className="rounded-md border border-surface2 bg-surface px-3 py-2 text-sm"
+          className="max-w-full rounded-md border border-surface2 bg-surface px-3 py-2 text-sm"
         >
           {episodes.map((ep) => (
             <option key={ep.id} value={ep.id}>
@@ -350,158 +349,20 @@ export default function EventsPage() {
 
       <div className="mt-8 rope-divider" />
 
-      {user.is_admin && (
-      <form onSubmit={logEvents} className="mt-6">
-        <p className="font-display text-lg">Who</p>
-
-        {tribes.length > 0 && (
-          <div className="mt-2 flex flex-wrap gap-2">
-            {tribes.map((t) => {
-              const on = toggledTribeIds.has(t.id);
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => toggleTribe(t)}
-                  className="rounded-full border px-3 py-1.5 text-xs font-medium transition-colors"
-                  style={
-                    on
-                      ? { backgroundColor: t.color, borderColor: t.color, color: "#161F1A" }
-                      : { borderColor: `${t.color}66`, color: t.color }
-                  }
-                >
-                  {t.name}
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {survivors.map((s) => {
-            const checked = selectedSurvivorIds.has(s.id);
-            return (
-              <label
-                key={s.id}
-                className={`flex cursor-pointer items-center gap-3 rounded-md border px-3 py-2 ${
-                  checked ? "border-gold/50 bg-surface" : "border-surface2 bg-surface/50"
-                } ${s.eliminated ? "opacity-50" : ""}`}
-              >
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={() => toggleSurvivor(s.id)}
-                  className="h-4 w-4 shrink-0"
-                />
-                <SurvivorAvatar name={s.name} photoUrl={s.photo_url} className="h-10 w-10" />
-                <span className="text-sm">
-                  {s.name}
-                  {s.eliminated && <span className="ml-2 text-[10px] text-rust">Eliminated</span>}
-                </span>
-              </label>
-            );
-          })}
-        </div>
-
-        <p className="mt-8 font-display text-lg">What</p>
-        <div className="mt-2 space-y-2">
-          {groupedEventTypes.map(([category, types]) => {
-            const expanded = expandedCategories.has(category);
-            const checkedCount = types.filter((t) => selectedEventTypeIds.has(t.id)).length;
-            return (
-              <div key={category} className="rounded-md border border-surface2 bg-surface/50">
-                <button
-                  type="button"
-                  onClick={() => toggleCategory(category)}
-                  className="flex w-full items-center justify-between px-3 py-2 text-left text-sm font-medium text-parchment"
-                >
-                  <span>
-                    {category}
-                    {checkedCount > 0 && (
-                      <span className="ml-2 text-xs text-gold">({checkedCount})</span>
-                    )}
-                  </span>
-                  <span className="text-muted">{expanded ? "▲" : "▼"}</span>
-                </button>
-                {expanded && category === "Advantages" ? (
-                  <AdvantageCategoryBody
-                    types={types}
-                    selectedEventTypeIds={selectedEventTypeIds}
-                    onToggle={toggleEventType}
-                    customColors={customAdvantageColors}
-                    eventQuantities={eventQuantities}
-                    onQuantityChange={(id, v) =>
-                      setEventQuantities((prev) => ({ ...prev, [id]: v }))
-                    }
-                  />
-                ) : (
-                  expanded && (
-                    <div className="grid grid-cols-2 gap-1 border-t border-surface2 px-3 py-2">
-                      {types.map((t) => {
-                        const checked = selectedEventTypeIds.has(t.id);
-                        return (
-                          <div key={t.id} className="flex items-center gap-1">
-                            <label
-                              className={`flex flex-1 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm ${
-                                checked ? "bg-surface text-parchment" : "text-muted hover:bg-surface"
-                              }`}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={() => toggleEventType(t.id)}
-                                className="h-4 w-4 shrink-0"
-                              />
-                              {t.name} ({t.point_value > 0 ? "+" : ""}
-                              {t.point_value})
-                            </label>
-                            {t.name === REPEATABLE_EVENT_NAME && (
-                              <QuantityStepper
-                                value={eventQuantities[t.id] ?? 1}
-                                onChange={(v) =>
-                                  setEventQuantities((prev) => ({ ...prev, [t.id]: v }))
-                                }
-                              />
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )
-                )}
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="mt-6 flex flex-wrap items-center gap-4">
-          <button
-            type="submit"
-            disabled={submitting || selectedSurvivorIds.size === 0 || selectedEventTypeIds.size === 0}
-            className="rounded-md bg-ember px-5 py-2 font-medium text-jungle hover:opacity-90 disabled:opacity-40"
-          >
-            {submitting ? "Logging…" : "Log event(s)"}
-          </button>
-          {eventCount > 0 && (
-            <span className="text-sm text-muted">
-              This will log {eventCount} event{eventCount > 1 ? "s" : ""} (
-              {selectedSurvivorIds.size} survivor{selectedSurvivorIds.size > 1 ? "s" : ""} ×{" "}
-              {selectedEventTypeIds.size} event type{selectedEventTypeIds.size > 1 ? "s" : ""}).
-            </span>
-          )}
-        </div>
-      </form>
+      {user.is_admin && currentEpisode && (
+        <EventRecorder
+          survivors={survivors}
+          tribes={tribes}
+          eventTypes={eventTypes}
+          customAdvantageColors={customAdvantageColors}
+          events={recorderEvents}
+          entries={episodeEntries}
+          onLog={logEvent}
+          onUndo={(entry) => undoEvents(entry.eventIds, entry.key)}
+          onDismiss={(entry) => setEntries((prev) => prev.filter((e) => e.key !== entry.key))}
+        />
       )}
       {user.is_admin && error && <p className="mt-3 text-sm text-rust">{error}</p>}
-      {user.is_admin && warnings.length > 0 && (
-        <ul className="mt-3 space-y-1">
-          {warnings.map((w, i) => (
-            <li key={i} className="text-sm text-gold">
-              ⚠ {w}
-            </li>
-          ))}
-        </ul>
-      )}
 
       <div className="mt-10">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -579,7 +440,7 @@ export default function EventsPage() {
                     </span>
                     {user.is_admin && (
                       <button
-                        onClick={() => undoEvent(ev.id)}
+                        onClick={() => undoEvents([ev.id])}
                         className="text-xs text-muted hover:text-rust"
                       >
                         Undo
@@ -745,190 +606,5 @@ function AdvantageTransferModal({
         </div>
       </div>
     </div>
-  );
-}
-
-// Groups advantage event types by the part of their name before " - " (e.g.
-// "Block a Vote - Obtains" / "Block a Vote - Uses" become one "Block a
-// Vote" group with "- Obtains"/"- Uses" entries) into colored pills, so the
-// Advantages category reads as a handful of advantage types rather than a
-// flat alphabetical list. Event types that don't follow that "X - Y"
-// pattern (e.g. "Finds Advantage Clue", admin-added ones with no fixed
-// shape) just render as plain checkboxes below, same as every other
-// category.
-function AdvantageCategoryBody({
-  types,
-  selectedEventTypeIds,
-  onToggle,
-  customColors,
-  eventQuantities,
-  onQuantityChange,
-}: {
-  types: EventType[];
-  selectedEventTypeIds: Set<string>;
-  onToggle: (id: string) => void;
-  customColors: Record<string, string>;
-  eventQuantities: Record<string, number>;
-  onQuantityChange: (id: string, value: number) => void;
-}) {
-  const groupMap = new Map<string, { suffix: string; t: EventType }[]>();
-  const standalone: EventType[] = [];
-
-  for (const t of types) {
-    const idx = t.name.indexOf(" - ");
-    if (idx === -1) {
-      standalone.push(t);
-      continue;
-    }
-    const prefix = t.name.slice(0, idx);
-    const suffix = t.name.slice(idx + 3);
-    if (!groupMap.has(prefix)) groupMap.set(prefix, []);
-    groupMap.get(prefix)!.push({ suffix, t });
-  }
-
-  const groups = Array.from(groupMap.entries())
-    .map(
-      ([prefix, items]) =>
-        [
-          prefix,
-          [...items].sort(
-            (a, b) => b.t.point_value - a.t.point_value || a.suffix.localeCompare(b.suffix)
-          ),
-        ] as [string, { suffix: string; t: EventType }[]]
-    )
-    .sort((a, b) => a[0].localeCompare(b[0]));
-
-  standalone.sort((a, b) => a.name.localeCompare(b.name));
-
-  return (
-    <div className="border-t border-surface2 px-3 py-3">
-      <div className="flex flex-wrap gap-6">
-        {groups.map(([prefix, items]) => (
-          <div key={prefix} className="min-w-[9rem]">
-            <span
-              className="inline-block rounded-full px-3 py-1 text-xs font-semibold text-jungle"
-              style={{ backgroundColor: advantagePillColor(items[0].t, prefix, customColors) }}
-            >
-              {prefix}
-            </span>
-            <div className="mt-2 space-y-1">
-              {items.map(({ suffix, t }) => {
-                const checked = selectedEventTypeIds.has(t.id);
-                return (
-                  <label
-                    key={t.id}
-                    className={`flex cursor-pointer items-center gap-2 py-0.5 text-sm ${
-                      checked ? "text-parchment" : "text-muted hover:text-parchment"
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => onToggle(t.id)}
-                      className="h-4 w-4 shrink-0"
-                    />
-                    - {suffix} ({t.point_value > 0 ? "+" : ""}
-                    {t.point_value})
-                  </label>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {standalone.length > 0 && (
-        <div className="mt-4 grid grid-cols-2 gap-1 border-t border-surface2 pt-3">
-          {standalone.map((t) => {
-            const checked = selectedEventTypeIds.has(t.id);
-            return (
-              <div key={t.id} className="flex items-center gap-1">
-                <label
-                  className={`flex flex-1 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm ${
-                    checked ? "bg-surface text-parchment" : "text-muted hover:bg-surface"
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => onToggle(t.id)}
-                    className="h-4 w-4 shrink-0"
-                  />
-                  {t.name} ({t.point_value > 0 ? "+" : ""}
-                  {t.point_value})
-                </label>
-                {t.name === REPEATABLE_EVENT_NAME && (
-                  <QuantityStepper
-                    value={eventQuantities[t.id] ?? 1}
-                    onChange={(v) => onQuantityChange(t.id, v)}
-                  />
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// Matches the pill's color to the app's existing advantage color system
-// where possible — an exact prefix match (most of them: "Block a Vote",
-// "Extra Vote", "Beware Advantage", etc.) first, then the trigger's own
-// advantageType for names that don't match verbatim (e.g. "Hidden Immunity
-// Idol - Obtains" still resolves to the "Immunity Idol" color via its
-// trigger), then a custom advantage type's chosen color (customColors, from
-// /api/advantage-types), then a neutral fallback.
-function advantagePillColor(
-  t: EventType,
-  prefix: string,
-  customColors: Record<string, string>
-): string {
-  if (prefix in ADVANTAGE_COLORS) return ADVANTAGE_COLORS[prefix];
-  const action = getTriggerAction(t.category, t.name);
-  if (action && "advantageType" in action) {
-    return customColors[action.advantageType] ?? getAdvantageColor(action.advantageType);
-  }
-  return customColors[prefix] ?? "#8FA294";
-}
-
-// A small -/+ counter, min 1 — used next to REPEATABLE_EVENT_NAME's
-// checkbox (as a sibling, not nested inside its <label>, so clicking the
-// buttons never also toggles the checkbox) to say how many times to log it
-// per selected survivor.
-function QuantityStepper({
-  value,
-  onChange,
-}: {
-  value: number;
-  onChange: (value: number) => void;
-}) {
-  return (
-    <span className="flex shrink-0 items-center gap-1">
-      <span className="text-xs text-muted"># of people:</span>
-      <button
-        type="button"
-        onClick={(e) => {
-          e.preventDefault();
-          onChange(Math.max(1, value - 1));
-        }}
-        className="h-5 w-5 rounded border border-surface2 text-xs leading-none text-muted hover:border-gold/50"
-        aria-label="Decrease quantity"
-      >
-        −
-      </button>
-      <span className="w-4 text-center text-xs text-parchment">{value}</span>
-      <button
-        type="button"
-        onClick={(e) => {
-          e.preventDefault();
-          onChange(value + 1);
-        }}
-        className="h-5 w-5 rounded border border-surface2 text-xs leading-none text-muted hover:border-gold/50"
-        aria-label="Increase quantity"
-      >
-        +
-      </button>
-    </span>
   );
 }

@@ -10,6 +10,20 @@ import { requireAdmin } from "@/lib/session";
 // constraint or creating a duplicate.
 export const dynamic = "force-dynamic";
 
+// How many times each event type has ever been logged ({ id: count }), so
+// Episode Events can put the most-used ones first. Admins only, since the
+// counts would hint at what happened in an unwatched episode.
+export async function GET(req: NextRequest) {
+  const denied = await requireAdmin(req);
+  if (denied) return denied;
+
+  const { data, error } = await supabaseAdmin.from("event_types").select("id, events(count)");
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  return NextResponse.json(
+    Object.fromEntries((data || []).map((t: any) => [t.id, t.events?.[0]?.count ?? 0]))
+  );
+}
+
 export async function POST(req: NextRequest) {
   const denied = await requireAdmin(req);
   if (denied) return denied;

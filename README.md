@@ -264,21 +264,21 @@ unlocks it. Signed-out visitors only see scores by survivor.
   "Events this episode" list — unless they haven't marked that episode as
   watched, in which case the list is replaced with the Show results link;
   this applies to admins too, separately from their ability to log events,
-  which always stays available. Admins get that list plus the full
-  logging UI:
-  checkboxes for survivors (photo + name, eliminated ones shown greyed out
-  but still selectable) and for event types (grouped by category) —
-  logging creates one event per survivor × event type combination in a
-  single "Log event(s)" click, for scenes where several people do the same
-  thing or one person does several things at once. A toggle button per
-  tribe checks/unchecks all of that tribe's survivors at once. Includes
-  undo per logged event, and "Clear all events" for the whole episode
-  (admin-only, like all logging/undo controls). Some event types are
-  "triggers" — logging them also automatically updates the survivor
-  (advantages, eliminated, vote status); Undo and Clear all events reverse
-  that automatically too. One trigger needs more input than a checkbox can
-  give (which advantage, given away or used, and to whom), so it opens a
-  small follow-up prompt right after logging.
+  which always stays available. Admins get that list plus the
+  recorder (`app/events/EventRecorder.tsx`): tap a survivor, then tap what
+  they did, and it's logged straight away. Tapping again logs it again, and
+  buttons show a count such as "×3" for the selected survivor. Survivors are
+  grouped by tribe, with anyone out of the game behind a "show" link. Your 12
+  most-logged events come first, then every category, most-used first, and a
+  search box. **Select several**, or tapping a tribe's name, logs one event for
+  a whole group. "Just logged" has an Undo for each tap, even while the
+  episode is hidden from you. Eliminations, the season winner, and the first
+  event of an episode (which locks picks) ask for confirmation. "Clear all
+  events" wipes the whole episode. Some event types are "triggers" — logging
+  them also automatically updates the survivor (advantages, eliminated, vote
+  status); Undo and Clear all events reverse that automatically too. One
+  trigger needs more input (which advantage, given away or used, and to
+  whom), so it opens a small follow-up prompt right after logging.
 - **Vote (`/vote`)** — signed-in players vote on next season's rules: winner
   picks, budget and catch-up, late picks, and event point values. Votes can
   be changed anytime, and results (with names) appear once you've voted.
