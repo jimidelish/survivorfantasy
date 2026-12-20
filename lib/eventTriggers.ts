@@ -36,7 +36,7 @@ interface TriggerDefinition {
   action: TriggerAction;
 }
 
-// The 21 standard trigger event types. Their (category, name) pairs are
+// The 21 standard trigger event types. Their names are
 // load-bearing — the trigger engine looks them up by that exact string
 // match — so the Scoring Guide's per-category Edit mode blocks removing
 // any of these (point_value is still freely editable). See
@@ -119,14 +119,19 @@ export const EVENT_TRIGGERS: TriggerDefinition[] = [
     name: "Steal a Vote - Uses",
     action: { kind: "use_advantage", advantageType: "Steal a Vote" },
   },
-  { category: "Game Event", name: "Eliminated - Medical", action: { kind: "set_eliminated" } },
-  { category: "Game Event", name: "Eliminated - Quits the Game", action: { kind: "set_eliminated" } },
-  { category: "Game Event", name: "Eliminated - Voted Out", action: { kind: "set_eliminated" } },
-  { category: "Game Event", name: "Loses their vote", action: { kind: "lose_vote" } },
+  { category: "Tribal & Endgame", name: "Eliminated - Medical", action: { kind: "set_eliminated" } },
+  { category: "Tribal & Endgame", name: "Eliminated - Quits the Game", action: { kind: "set_eliminated" } },
+  { category: "Tribal & Endgame", name: "Eliminated - Voted Out", action: { kind: "set_eliminated" } },
+  { category: "Tribal & Endgame", name: "Loses their vote", action: { kind: "lose_vote" } },
 ];
 
+export const ELIMINATION_EVENT_NAMES = EVENT_TRIGGERS.filter(
+  (t) => t.action.kind === "set_eliminated"
+).map((t) => t.name);
+
+// By name alone, so moving an event to another category can't break it.
 const triggerLookup = new Map<string, TriggerAction>(
-  EVENT_TRIGGERS.map((t) => [`${t.category}::${t.name}`, t.action])
+  EVENT_TRIGGERS.map((t) => [t.name, t.action])
 );
 
 const OBTAINS_SUFFIX = " - Obtains";
@@ -147,12 +152,12 @@ const USES_SUFFIX = " - Uses";
 // actually matters: removing a custom advantage type (see DELETE
 // /api/admin/advantage-types/[name]) must stay possible even though
 // getTriggerAction now returns non-null for it too.
-export function isHardcodedTrigger(category: string, name: string): boolean {
-  return triggerLookup.has(`${category}::${name}`);
+export function isHardcodedTrigger(name: string): boolean {
+  return triggerLookup.has(name);
 }
 
 export function getTriggerAction(category: string, name: string): TriggerAction | null {
-  const hardcoded = triggerLookup.get(`${category}::${name}`);
+  const hardcoded = triggerLookup.get(name);
   if (hardcoded) return hardcoded;
 
   if (category === "Advantages") {
@@ -168,15 +173,12 @@ export function getTriggerAction(category: string, name: string): TriggerAction 
 }
 
 // Logging this is what decides the season: the weekly_winner_points view in
-// sql/schema.sql looks it up by this exact category and name.
-export const WINNER_EVENT = { category: "Game Event", name: "Finale - Wins the Game" };
+// sql/schema.sql looks it up by this exact name.
+export const WINNER_EVENT_NAME = "Finale - Wins the Game";
 
 // Events the app depends on by name, so they can't be renamed or removed.
 export function isProtectedEvent(category: string, name: string): boolean {
-  return (
-    getTriggerAction(category, name) !== null ||
-    (category === WINNER_EVENT.category && name === WINNER_EVENT.name)
-  );
+  return getTriggerAction(category, name) !== null || name === WINNER_EVENT_NAME;
 }
 
 // The "Obtains" trigger event that grants a given advantage type, if one

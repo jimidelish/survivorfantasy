@@ -10,6 +10,8 @@ import {
   getAdvantageColor,
 } from "@/lib/types";
 import { getTriggerAction } from "@/lib/eventTriggers";
+import { ADVANTAGES_CATEGORY, getCategoryStyle, groupByCategory } from "@/lib/eventCategories";
+import CategoryLabel from "@/components/CategoryLabel";
 import SurvivorAvatar from "@/components/SurvivorAvatar";
 
 // One tap on the recorder: one event type, for one or several survivors.
@@ -114,11 +116,7 @@ export default function EventRecorder({
   );
   const mostUsed = byUse.filter((t) => (usage[t.id] ?? 0) > 0).slice(0, MOST_USED_COUNT);
 
-  const categories = useMemo(() => {
-    const map = new Map<string, EventType[]>();
-    for (const t of byUse) map.set(t.category, [...(map.get(t.category) ?? []), t]);
-    return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
-  }, [byUse]);
+  const categories = useMemo(() => groupByCategory(byUse), [byUse]);
 
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const matches = byUse.filter((t) => {
@@ -171,7 +169,11 @@ export default function EventRecorder({
       >
         <span>
           {label}
-          {context && <span className="block text-[11px] font-normal text-muted">{context}</span>}
+          {context && (
+            <span className="block text-[11px] font-normal">
+              <CategoryLabel category={context} />
+            </span>
+          )}
         </span>
         <span className="flex shrink-0 items-center gap-2 text-xs">
           {times > 0 && <span className="font-semibold text-gold">×{times}</span>}
@@ -322,6 +324,17 @@ export default function EventRecorder({
           )
         ) : (
           <>
+            <nav aria-label="Event categories" className="mt-3 flex flex-wrap gap-2 text-xs">
+              {categories.map(([category], i) => (
+                <a
+                  key={category}
+                  href={`#category-${i}`}
+                  className="rounded-full border border-surface2 px-2.5 py-1 hover:border-gold/50"
+                >
+                  <CategoryLabel category={category} />
+                </a>
+              ))}
+            </nav>
             {mostUsed.length > 0 && (
               <section className="mt-4">
                 <h2 className="font-display text-lg">Most used</h2>
@@ -330,20 +343,19 @@ export default function EventRecorder({
                 </div>
               </section>
             )}
-            {categories.map(([category, types]) => (
-              <section key={category} className="mt-6">
-                <h2 className="font-display text-lg">{category}</h2>
-                {category === "Advantages" ? (
-                  <AdvantageButtons
-                    types={types}
-                    customColors={customAdvantageColors}
-                    eventButton={eventButton}
-                  />
-                ) : (
-                  <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    {types.map((t) => eventButton(t))}
-                  </div>
-                )}
+            {categories.map(([category, types], i) => (
+              // On phones the survivor strip covers the top of the screen, so
+              // jumping here has to stop below it.
+              <section key={category} id={`category-${i}`} className="mt-6 scroll-mt-64 lg:scroll-mt-4">
+                <h2 className="font-display text-lg">
+                  <CategoryLabel category={category} />
+                </h2>
+                <CategoryButtons
+                  category={category}
+                  types={types}
+                  customColors={customAdvantageColors}
+                  eventButton={eventButton}
+                />
               </section>
             ))}
           </>
@@ -397,43 +409,62 @@ function EntryRow({
   );
 }
 
-// Puts "Block a Vote - Obtains" and "Block a Vote - Uses" together under one
-// colored "Block a Vote" label. Names without " - " are listed below.
-function AdvantageButtons({
+// One category's buttons. Related events go together under one label: "Block a
+// Vote - Obtains" and "Block a Vote - Uses" under "Block a Vote", every Jeffism
+// under "Jeffism". Everything else is listed above those.
+function CategoryButtons({
+  category,
   types,
   customColors,
   eventButton,
 }: {
+  category: string;
   types: EventType[];
   customColors: Record<string, string>;
   eventButton: (type: EventType, label?: string) => React.ReactNode;
 }) {
   const grouped = new Map<string, EventType[]>();
-  const standalone: EventType[] = [];
   for (const t of types) {
     const i = t.name.indexOf(" - ");
-    if (i === -1) standalone.push(t);
-    else grouped.set(t.name.slice(0, i), [...(grouped.get(t.name.slice(0, i)) ?? []), t]);
+    if (i !== -1) grouped.set(t.name.slice(0, i), [...(grouped.get(t.name.slice(0, i)) ?? []), t]);
   }
+  const isAdvantages = category === ADVANTAGES_CATEGORY;
+  if (!isAdvantages) {
+    // A label for a single event is just clutter.
+    for (const [name, items] of Array.from(grouped.entries())) {
+      if (items.length === 1) grouped.delete(name);
+    }
+  }
+  const inGroup = new Set(Array.from(grouped.values()).flat());
+  const standalone = types.filter((t) => !inGroup.has(t));
 
   return (
     <>
-      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {standalone.map((t) => eventButton(t))}
-      </div>
-      <div className="mt-4 grid grid-cols-2 gap-x-2 gap-y-4 sm:grid-cols-3">
+      {standalone.length > 0 && (
+        <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {standalone.map((t) => eventButton(t))}
+        </div>
+      )}
+      <div
+        className={
+          isAdvantages ? "mt-4 grid grid-cols-2 gap-x-2 gap-y-4 sm:grid-cols-3" : "mt-3 space-y-3"
+        }
+      >
         {Array.from(grouped.entries()).map(([name, items]) => (
           <div key={name}>
             <span
               className="inline-block rounded-full px-3 py-1 text-xs font-semibold text-jungle"
-              style={{ backgroundColor: advantageColor(items[0], name, customColors) }}
+              style={{
+                backgroundColor: isAdvantages
+                  ? advantageColor(items[0], name, customColors)
+                  : getCategoryStyle(category).color,
+              }}
             >
               {name}
             </span>
-            <div className="mt-1.5 grid gap-1.5">
-              {[...items]
-                .sort((a, b) => a.name.localeCompare(b.name))
-                .map((t) => eventButton(t, t.name.slice(name.length + 3)))}
+            <div className={`mt-1.5 grid gap-1.5 ${isAdvantages ? "" : "grid-cols-2 sm:grid-cols-3"}`}>
+              {(isAdvantages ? [...items].sort((a, b) => a.name.localeCompare(b.name)) : items).map((t) => eventButton(t, t.name.slice(name.length + 3))
+              )}
             </div>
           </div>
         ))}

@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { AppUser, EventType, LOCAL_STORAGE_KEY } from "@/lib/types";
 import { isProtectedEvent } from "@/lib/eventTriggers";
+import { ADVANTAGES_CATEGORY, groupByCategory } from "@/lib/eventCategories";
+import CategoryLabel from "@/components/CategoryLabel";
 
 interface NewTypeDraft {
   tempId: string;
@@ -52,17 +54,10 @@ export default function ScoringPage() {
 
   useEffect(refresh, []);
 
-  // Categories A-Z; within a category, keep the API's own ordering
+  // Within a category, keep the API's own ordering
   // (highest point value first) rather than re-sorting alphabetically —
   // this is a "how do I score the most points" reference, not a lookup list.
-  const grouped = useMemo(() => {
-    const groups = new Map<string, EventType[]>();
-    for (const t of eventTypes) {
-      if (!groups.has(t.category)) groups.set(t.category, []);
-      groups.get(t.category)!.push(t);
-    }
-    return Array.from(groups.entries()).sort((a, b) => a[0].localeCompare(b[0]));
-  }, [eventTypes]);
+  const grouped = useMemo(() => groupByCategory(eventTypes), [eventTypes]);
 
   function setPendingValue(id: string, value: number | undefined) {
     setPendingEdits((prev) => {
@@ -241,9 +236,11 @@ export default function ScoringPage() {
           return (
             <div key={category}>
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="font-display text-xl font-semibold text-gold">{category}</h2>
+                <h2 className="font-display text-xl font-semibold">
+                  <CategoryLabel category={category} />
+                </h2>
                 <div className="flex items-center gap-2">
-                  {category === "Advantages" && user?.is_admin && (
+                  {category === ADVANTAGES_CATEGORY && user?.is_admin && (
                     <button
                       type="button"
                       onClick={() => setAddAdvantageOpen(true)}

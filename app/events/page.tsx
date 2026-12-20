@@ -11,7 +11,7 @@ import {
   Tribe,
   LOCAL_STORAGE_KEY,
 } from "@/lib/types";
-import { getTriggerAction, WINNER_EVENT } from "@/lib/eventTriggers";
+import { getTriggerAction, WINNER_EVENT_NAME } from "@/lib/eventTriggers";
 import { useWatchProgress } from "@/lib/useWatchProgress";
 import WatchLink from "@/components/WatchLink";
 import EventRecorder, { LogEntry } from "./EventRecorder";
@@ -177,7 +177,7 @@ export default function EventsPage() {
     if (!currentEpisode || !user) return false;
     const names = who.map((s) => s.name);
     const action = getTriggerAction(type.category, type.name);
-    const isWinner = type.category === WINNER_EVENT.category && type.name === WINNER_EVENT.name;
+    const isWinner = type.name === WINNER_EVENT_NAME;
 
     // One tap logs, so the few that are a big deal to get wrong ask first.
     const asks: string[] = [];

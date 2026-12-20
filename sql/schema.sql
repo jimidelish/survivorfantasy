@@ -444,7 +444,7 @@ from (
   from events ev
   join event_types et on et.id = ev.event_type_id
   join episodes ep on ep.id = ev.episode_id
-  where et.category = 'Game Event' and et.name = 'Finale - Wins the Game'
+  where et.name = 'Finale - Wins the Game'
   order by ep.season_id, ev.created_at desc
 ) won
 join episodes pe on pe.season_id = won.season_id

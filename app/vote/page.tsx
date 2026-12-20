@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import CategoryLabel from "@/components/CategoryLabel";
+import { groupByCategory } from "@/lib/eventCategories";
 import { AppUser, LOCAL_STORAGE_KEY } from "@/lib/types";
 import {
   BALANCE_SECTION_ID,
@@ -49,18 +51,6 @@ function toEntries(ballot: Ballot): Entries {
   );
 }
 
-// Events by category (A-Z, the API's order), most used first within each.
-function groupByCategory(events: VoteEvent[]): [string, VoteEvent[]][] {
-  const categories = new Map<string, VoteEvent[]>();
-  for (const ev of events) {
-    categories.set(ev.category, [...(categories.get(ev.category) ?? []), ev]);
-  }
-  return Array.from(categories.entries()).map(([category, list]) => [
-    category,
-    list.sort((a, b) => b.used - a.used),
-  ]);
-}
-
 export default function VotePage() {
   const router = useRouter();
   const [user, setUser] = useState<AppUser | null>(null);
@@ -101,7 +91,10 @@ export default function VotePage() {
     setDirty(false);
   }
 
-  const categories = useMemo(() => groupByCategory(data?.events ?? []), [data]);
+  const categories = useMemo(
+    () => groupByCategory([...(data?.events ?? [])].sort((a, b) => b.used - a.used)),
+    [data]
+  );
 
   function update(change: (prev: Ballot) => Ballot) {
     setBallot(change);
@@ -508,7 +501,9 @@ function BalanceEditor({
       </div>
       {categories.map(([category, events]) => (
         <div key={category}>
-          <h3 className="mt-5 font-display text-base text-gold">{category}</h3>
+          <h3 className="mt-5 font-display text-base">
+            <CategoryLabel category={category} />
+          </h3>
           {events.map((ev) => {
             const entry = entries[ev.id];
             const invalid = !!entry?.text.trim() && !isValidPoints(entry.text);
@@ -635,7 +630,7 @@ function Results({
         {categories.map(([category, events]) => (
           <details key={category} className="mt-3 rounded-md bg-surface px-4 py-3">
             <summary className="cursor-pointer font-display text-base">
-              {category} ({events.length})
+              <CategoryLabel category={category} /> ({events.length})
             </summary>
             <div className={`${row} mt-3 !text-[11px] text-muted`}>
               <span className={isAdmin ? "hidden sm:block" : ""}>Event</span>

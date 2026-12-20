@@ -103,14 +103,14 @@ deployed on Vercel's free tier, connected to a GitHub repo for auto-deploy on pu
   as Update Survivors, Assign Tribes, Scoring Guide's edit controls), and
   the API routes themselves require an admin session.
 - **Trigger events** (`lib/eventTriggers.ts`) are a fixed set of 21
-  (category, name) pairs that, beyond just logging, also automatically
+  event names that, beyond just logging, also automatically
   change the survivor's row (add/mark-used an advantage, set `eliminated`
   — which also clears `current_tribe_id`, see below — change `has_vote`).
   Trigger identity and behavior are hardcoded in code
   — never parsed from admin-entered data — because free-text "what this
   does" can't safely become executable logic. The Scoring Guide's
   per-category Edit mode (`PATCH`/`DELETE /api/admin/event-types/[id]`)
-  refuses to rename or remove any of these 21 (category, name) pairs for
+  refuses to rename or remove any of these 21 events for
   the same reason doing either would silently break elimination/advantage
   logging; `point_value` is still freely editable for them. What actually
   changed is recorded on
@@ -129,6 +129,13 @@ deployed on Vercel's free tier, connected to a GitHub repo for auto-deploy on pu
   undoing the transfer removes it too. If a "Uses"
   trigger fires with no matching active advantage to act on, the event
   still logs — a warning is shown instead of blocking.
+- **Event categories** live in `event_types.category`; their order, icon and
+  color are in `lib/eventCategories.ts`, shared by Episode Events, the Scoring
+  Guide and Vote. Nothing but "Advantages" depends on a category's name:
+  triggers, the winner event and vote suggestions are all found by event name,
+  so event names must stay unique. An unlisted category still works, plainly
+  styled, at the end. `sql/event-categories.sql` moved Season 51's old
+  categories to these.
 - **"Active episode" ≠ "locked."** `episodes.is_current` (one true per season,
   enforced by a partial unique index) is what My Picks / Episode Events default
   to. `episodes.locked` is a separate flag controlling whether picks can

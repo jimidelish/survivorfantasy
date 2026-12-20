@@ -25,7 +25,7 @@ export async function DELETE(req: NextRequest, { params }: { params: { name: str
   // Only reachable if someone crafts this request directly — the UI never
   // offers a hardcoded/built-in type here, and a custom type can never
   // collide with one by construction (checked at creation time).
-  if (isHardcodedTrigger("Advantages", obtainsName) || isHardcodedTrigger("Advantages", usesName)) {
+  if (isHardcodedTrigger(obtainsName) || isHardcodedTrigger(usesName)) {
     return NextResponse.json(
       { error: "This advantage type can't be removed this way." },
       { status: 400 }
