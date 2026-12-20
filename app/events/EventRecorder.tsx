@@ -61,6 +61,7 @@ export default function EventRecorder({
   const [several, setSeveral] = useState(false);
   const [showOut, setShowOut] = useState(false);
   const [search, setSearch] = useState("");
+  const [openCategory, setOpenCategory] = useState(""); // "" = the first one
   const [usage, setUsage] = useState<Record<string, number>>({});
 
   useEffect(() => {
@@ -117,6 +118,7 @@ export default function EventRecorder({
   const mostUsed = byUse.filter((t) => (usage[t.id] ?? 0) > 0).slice(0, MOST_USED_COUNT);
 
   const categories = useMemo(() => groupByCategory(byUse), [byUse]);
+  const shown = categories.find(([category]) => category === openCategory) ?? categories[0];
 
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const matches = byUse.filter((t) => {
@@ -324,17 +326,6 @@ export default function EventRecorder({
           )
         ) : (
           <>
-            <nav aria-label="Event categories" className="mt-3 flex flex-wrap gap-2 text-xs">
-              {categories.map(([category], i) => (
-                <a
-                  key={category}
-                  href={`#category-${i}`}
-                  className="rounded-full border border-surface2 px-2.5 py-1 hover:border-gold/50"
-                >
-                  <CategoryLabel category={category} />
-                </a>
-              ))}
-            </nav>
             {mostUsed.length > 0 && (
               <section className="mt-4">
                 <h2 className="font-display text-lg">Most used</h2>
@@ -343,21 +334,36 @@ export default function EventRecorder({
                 </div>
               </section>
             )}
-            {categories.map(([category, types], i) => (
-              // On phones the survivor strip covers the top of the screen, so
-              // jumping here has to stop below it.
-              <section key={category} id={`category-${i}`} className="mt-6 scroll-mt-64 lg:scroll-mt-4">
-                <h2 className="font-display text-lg">
-                  <CategoryLabel category={category} />
-                </h2>
-                <CategoryButtons
-                  category={category}
-                  types={types}
-                  customColors={customAdvantageColors}
-                  eventButton={eventButton}
-                />
+            {shown && (
+              <section className="mt-6">
+                <div role="group" aria-label="Event categories" className="flex flex-wrap gap-2 text-sm">
+                  {categories.map(([category]) => {
+                    const on = category === shown[0];
+                    return (
+                      <button
+                        key={category}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => setOpenCategory(category)}
+                        className={`rounded-full border px-3 py-1.5 ${
+                          on ? "border-gold bg-surface2" : "border-surface2 hover:border-gold/50"
+                        }`}
+                      >
+                        <CategoryLabel category={category} />
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="mt-3">
+                  <CategoryButtons
+                    category={shown[0]}
+                    types={shown[1]}
+                    customColors={customAdvantageColors}
+                    eventButton={eventButton}
+                  />
+                </div>
               </section>
-            ))}
+            )}
           </>
         )}
       </div>
