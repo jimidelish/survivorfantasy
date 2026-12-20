@@ -268,10 +268,10 @@ unlocks it. Signed-out visitors only see scores by survivor.
   recorder (`app/events/EventRecorder.tsx`): tap a survivor, then tap what
   they did, and it's logged straight away. Tapping again logs it again, and
   buttons show a count such as "×3" for the selected survivor. Survivors are
-  grouped by tribe, with anyone out of the game behind a "show" link. Your 12
-  most-logged events come first, then a button per category (styled in
-  `lib/eventCategories.ts`) that shows just that category's events, most-used
-  first. A search box covers every category. **Select several**, or tapping a tribe's name, logs one event for
+  grouped by tribe, with anyone out of the game behind a "show" link. Buttons
+  switch between your 12 most-logged events and each category (styled in
+  `lib/eventCategories.ts`), most-used first. Under Advantages, choose Obtains
+  or Uses, then which advantage. A search box covers every category. **Select several**, or tapping a tribe's name, logs one event for
   a whole group. "Just logged" has an Undo for each tap, even while the
   episode is hidden from you. Eliminations, the season winner, and the first
   event of an episode (which locks picks) ask for confirmation. "Clear all

@@ -228,7 +228,7 @@ const SUGGESTED_VALUES: Record<string, number> = {
   "Mentions Family or Partner": 2,
   "Mentions Resume or My Game": 2,
   "Mentions Alliance Name": 2,
-  "!!Swears!!": 1,
+  Swears: 1,
   "Mentions Occupation": 2,
   "Mentions Episode Title": 8,
   "Reads Tree Mail": 3,

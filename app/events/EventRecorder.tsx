@@ -27,6 +27,7 @@ export interface LogEntry {
   error: string | null;
 }
 
+const MOST_USED = "Most used"; // sits with the category buttons, but isn't one
 const MOST_USED_COUNT = 12;
 const RECENT_COUNT = 3;
 
@@ -62,14 +63,14 @@ export default function EventRecorder({
   const [showOut, setShowOut] = useState(false);
   const [search, setSearch] = useState("");
   const [openCategory, setOpenCategory] = useState(""); // "" = the first one
-  const [usage, setUsage] = useState<Record<string, number>>({});
+  const [usage, setUsage] = useState<Record<string, number> | null>(null); // null = loading
 
   useEffect(() => {
     // Only used for ordering, so if it fails the events are just alphabetical.
     fetch("/api/admin/event-types")
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then(setUsage)
-      .catch(() => {});
+      .catch(() => setUsage({}));
   }, []);
 
   const selected = survivors.filter((s) => selectedIds.includes(s.id));
@@ -111,14 +112,15 @@ export default function EventRecorder({
   const byUse = useMemo(
     () =>
       [...eventTypes].sort(
-        (a, b) => (usage[b.id] ?? 0) - (usage[a.id] ?? 0) || a.name.localeCompare(b.name)
+        (a, b) => (usage?.[b.id] ?? 0) - (usage?.[a.id] ?? 0) || a.name.localeCompare(b.name)
       ),
     [eventTypes, usage]
   );
-  const mostUsed = byUse.filter((t) => (usage[t.id] ?? 0) > 0).slice(0, MOST_USED_COUNT);
+  const mostUsed = byUse.filter((t) => (usage?.[t.id] ?? 0) > 0).slice(0, MOST_USED_COUNT);
 
   const categories = useMemo(() => groupByCategory(byUse), [byUse]);
-  const shown = categories.find(([category]) => category === openCategory) ?? categories[0];
+  const tabs = mostUsed.length > 0 ? [MOST_USED, ...categories.map(([c]) => c)] : categories.map(([c]) => c);
+  const openTab = tabs.includes(openCategory) ? openCategory : tabs[0];
 
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const matches = byUse.filter((t) => {
@@ -153,7 +155,7 @@ export default function EventRecorder({
   }
 
   // `context` is the category, shown where events from several are mixed.
-  function eventButton(type: EventType, label = type.name, context?: string) {
+  function eventButton(type: EventType, label: React.ReactNode = type.name, context?: string) {
     const times = selected.length === 1 ? counts.get(`${selected[0].id}:${type.id}`) ?? 0 : 0;
     return (
       <button
@@ -325,46 +327,57 @@ export default function EventRecorder({
             <p className="mt-3 text-sm text-muted">No events match that.</p>
           )
         ) : (
-          <>
-            {mostUsed.length > 0 && (
-              <section className="mt-4">
-                <h2 className="font-display text-lg">Most used</h2>
-                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {mostUsed.map((t) => eventButton(t, t.name, t.category))}
-                </div>
-              </section>
-            )}
-            {shown && (
-              <section className="mt-6">
-                <div role="group" aria-label="Event categories" className="flex flex-wrap gap-2 text-sm">
-                  {categories.map(([category]) => {
-                    const on = category === shown[0];
-                    return (
-                      <button
-                        key={category}
-                        type="button"
-                        aria-pressed={on}
-                        onClick={() => setOpenCategory(category)}
-                        className={`rounded-full border px-3 py-1.5 ${
-                          on ? "border-gold bg-surface2" : "border-surface2 hover:border-gold/50"
-                        }`}
-                      >
-                        <CategoryLabel category={category} />
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="mt-3">
-                  <CategoryButtons
-                    category={shown[0]}
-                    types={shown[1]}
+          // Waits for the counts, so it doesn't open on one category and jump.
+          usage && (
+            <>
+              <div role="group" aria-label="Event categories" className="mt-3 flex flex-wrap gap-2 text-sm">
+                {tabs.map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    aria-pressed={tab === openTab}
+                    onClick={() => setOpenCategory(tab)}
+                    className={`rounded-full border px-3 py-1.5 ${
+                      tab === openTab
+                        ? "border-gold bg-surface2"
+                        : "border-surface2 hover:border-gold/50"
+                    }`}
+                  >
+                    {tab === MOST_USED ? (
+                      <>
+                        <span aria-hidden="true" className="mr-1.5">
+                          ⭐
+                        </span>
+                        {tab}
+                      </>
+                    ) : (
+                      <CategoryLabel category={tab} />
+                    )}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-4">
+                {openTab === MOST_USED ? (
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {mostUsed.map((t) => eventButton(t, t.name, t.category))}
+                  </div>
+                ) : openTab === ADVANTAGES_CATEGORY ? (
+                  <AdvantageButtons
+                    types={byUse.filter((t) => t.category === openTab)}
                     customColors={customAdvantageColors}
+                    holding={holding}
                     eventButton={eventButton}
                   />
-                </div>
-              </section>
-            )}
-          </>
+                ) : (
+                  <CategoryButtons
+                    color={getCategoryStyle(openTab).color}
+                    types={byUse.filter((t) => t.category === openTab)}
+                    eventButton={eventButton}
+                  />
+                )}
+              </div>
+            </>
+          )
         )}
       </div>
     </div>
@@ -415,67 +428,128 @@ function EntryRow({
   );
 }
 
-// One category's buttons. Related events go together under one label: "Block a
-// Vote - Obtains" and "Block a Vote - Uses" under "Block a Vote", every Jeffism
-// under "Jeffism". Everything else is listed above those.
-function CategoryButtons({
-  category,
+type EventButton = (type: EventType, label?: React.ReactNode) => React.ReactNode;
+
+const OBTAINS_OR_USES = / - (Obtains|Uses)$/;
+
+// Getting or using an advantage takes two taps: Obtains or Uses, then which
+// advantage. Everything else in the category is listed below.
+function AdvantageButtons({
   types,
   customColors,
+  holding,
   eventButton,
 }: {
-  category: string;
   types: EventType[];
   customColors: Record<string, string>;
-  eventButton: (type: EventType, label?: string) => React.ReactNode;
+  holding: string[]; // advantage types the one selected survivor has
+  eventButton: EventButton;
+}) {
+  const [action, setAction] = useState<"Obtains" | "Uses" | null>(null);
+  const choices = types
+    .filter((t) => action && t.name.endsWith(` - ${action}`))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-2">
+        {(["Obtains", "Uses"] as const).map((a) => (
+          <button
+            key={a}
+            type="button"
+            aria-expanded={action === a}
+            onClick={() => setAction(action === a ? null : a)}
+            className={`rounded-md border px-3 py-3 font-display text-base ${
+              action === a
+                ? "border-gold bg-surface2 text-gold"
+                : "border-surface2 bg-surface hover:border-gold/50"
+            }`}
+          >
+            {a} an advantage
+          </button>
+        ))}
+      </div>
+      {action && (
+        <div className="mt-2 rounded-md border border-gold/40 p-3">
+          <p className="text-sm text-muted">{action} which advantage?</p>
+          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {choices.map((t) => {
+              const name = t.name.replace(OBTAINS_OR_USES, "");
+              const trigger = getTriggerAction(t.category, t.name);
+              const has =
+                action === "Uses" &&
+                !!trigger &&
+                "advantageType" in trigger &&
+                holding.includes(trigger.advantageType);
+              return eventButton(
+                t,
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="mr-2 inline-block h-2.5 w-2.5 rounded-full"
+                    style={{ backgroundColor: advantageColor(t, name, customColors) }}
+                  />
+                  {name}
+                  {has && <span className="block text-[11px] text-gold">Has one</span>}
+                </>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      <div className="mt-4">
+        <CategoryButtons
+          color={getCategoryStyle(ADVANTAGES_CATEGORY).color}
+          types={types.filter((t) => !OBTAINS_OR_USES.test(t.name))}
+          eventButton={eventButton}
+        />
+      </div>
+    </>
+  );
+}
+
+// One category's buttons. Related events go together under one label, such as
+// every Jeffism under "Jeffism". Everything else is listed above those.
+function CategoryButtons({
+  color,
+  types,
+  eventButton,
+}: {
+  color: string;
+  types: EventType[];
+  eventButton: EventButton;
 }) {
   const grouped = new Map<string, EventType[]>();
   for (const t of types) {
     const i = t.name.indexOf(" - ");
     if (i !== -1) grouped.set(t.name.slice(0, i), [...(grouped.get(t.name.slice(0, i)) ?? []), t]);
   }
-  const isAdvantages = category === ADVANTAGES_CATEGORY;
-  if (!isAdvantages) {
-    // A label for a single event is just clutter.
-    for (const [name, items] of Array.from(grouped.entries())) {
-      if (items.length === 1) grouped.delete(name);
-    }
-  }
-  const inGroup = new Set(Array.from(grouped.values()).flat());
+  // A label for a single event is just clutter.
+  const groups = Array.from(grouped.entries()).filter(([, items]) => items.length > 1);
+  const inGroup = new Set(groups.flatMap(([, items]) => items));
   const standalone = types.filter((t) => !inGroup.has(t));
 
   return (
-    <>
+    <div className="space-y-3">
       {standalone.length > 0 && (
-        <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {standalone.map((t) => eventButton(t))}
         </div>
       )}
-      <div
-        className={
-          isAdvantages ? "mt-4 grid grid-cols-2 gap-x-2 gap-y-4 sm:grid-cols-3" : "mt-3 space-y-3"
-        }
-      >
-        {Array.from(grouped.entries()).map(([name, items]) => (
-          <div key={name}>
-            <span
-              className="inline-block rounded-full px-3 py-1 text-xs font-semibold text-jungle"
-              style={{
-                backgroundColor: isAdvantages
-                  ? advantageColor(items[0], name, customColors)
-                  : getCategoryStyle(category).color,
-              }}
-            >
-              {name}
-            </span>
-            <div className={`mt-1.5 grid gap-1.5 ${isAdvantages ? "" : "grid-cols-2 sm:grid-cols-3"}`}>
-              {(isAdvantages ? [...items].sort((a, b) => a.name.localeCompare(b.name)) : items).map((t) => eventButton(t, t.name.slice(name.length + 3))
-              )}
-            </div>
+      {groups.map(([name, items]) => (
+        <div key={name}>
+          <span
+            className="inline-block rounded-full px-3 py-1 text-xs font-semibold text-jungle"
+            style={{ backgroundColor: color }}
+          >
+            {name}
+          </span>
+          <div className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {items.map((t) => eventButton(t, t.name.slice(name.length + 3)))}
           </div>
-        ))}
-      </div>
-    </>
+        </div>
+      ))}
+    </div>
   );
 }
 

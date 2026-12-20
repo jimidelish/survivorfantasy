@@ -96,8 +96,9 @@ deployed on Vercel's free tier, connected to a GitHub repo for auto-deploy on pu
   page just remembers which ones a tap made so Undo can remove them.
   Eliminations, the winner, and the first event of an unlocked episode ask
   first. While the episode is hidden from that admin, the "×N" counts only
-  include what they logged themselves. Most-used events come first, then one
-  category at a time, picked with buttons; search covers them all, and rarely
+  include what they logged themselves. Buttons show one group at a time
+  (Most used, then each category); Advantages asks Obtains or Uses, then
+  which, from the " - Obtains"/" - Uses" names. Search covers them all, and rarely
   used events are never left out (`GET /api/admin/event-types`, counts across all seasons).
   Episode Events is readable by every signed-in user, but logging/undo/
   Clear all events are gated to `user.is_admin` client-side (same pattern
