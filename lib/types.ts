@@ -153,6 +153,7 @@ export interface LeaderboardRow {
   name: string;
   left: boolean; // no longer in the game, but their scores stay
   total_points: number;
+  last_points: number; // from max_episode_number itself, 0 without one
 }
 
 // Every user starts each episode with this many multiplier points to distribute.
@@ -165,7 +166,7 @@ export const BEHIND_LEADER_BONUS_THRESHOLD = 100;
 
 export const LOCAL_STORAGE_KEY = "survivorFantasyUser";
 
-// Who in a game has watched what, for Admin > Games.
+// Who in a game has watched what, for Admin > This week.
 export interface GameWatchStatus {
   episodes: number[]; // aired, in order
   members: {
@@ -174,5 +175,45 @@ export interface GameWatchStatus {
     watched_through: number;
     late_pass_episodes: number[]; // automatic picks they could still replace
     other_games: string[];
+  }[];
+}
+
+// What /stats shows. See lib/gameStats.ts.
+export interface GameStats {
+  watched_through: number;
+  best_pick: {
+    player: string;
+    survivor: string;
+    multiplier: number;
+    points: number;
+    episode: number;
+  } | null;
+  best_survivor_episode: { survivor: string; points: number; episode: number } | null;
+  players: {
+    id: string;
+    name: string;
+    average: number; // per episode they had picks in
+    best_week: { episode: number; points: number } | null;
+    weeks_won: number;
+    per_point: number; // points earned per multiplier point spent
+    favorite: { survivor: string; spent: number } | null;
+  }[];
+  survivors: {
+    id: string;
+    name: string;
+    photo_url: string | null;
+    is_host: boolean;
+    picked: number; // times someone picked them
+    spent: number; // multiplier points put on them
+    earned: number; // points they earned for the players who picked them
+    scored: number; // their own points
+  }[];
+  events: {
+    id: string;
+    category: string;
+    subcategory: string;
+    name: string;
+    count: number;
+    points: number;
   }[];
 }

@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { AdminGame } from "@/lib/types";
-import WatchedPanel from "./WatchedPanel";
 
 interface Player {
   id: string;
@@ -59,7 +58,7 @@ export default function GamesTab() {
     <div>
       <p className="text-sm text-muted">
         Every game shares the same cast, episodes, events and scoring. Picks and standings are
-        separate. Join links stop working once Episode 1 locks; after that, add people here.
+        separate. Mark who&apos;s watched in This week. Join links stop working once Episode 1 locks; after that, add people here.
       </p>
       <form
         onSubmit={async (e) => {
@@ -119,7 +118,6 @@ export default function GamesTab() {
               <p className="mt-2 break-all text-xs text-gold">{joinUrl(game)}</p>
             )}
             <div className="mt-3 rope-divider" />
-            <WatchedPanel game={game} />
             <ul className="mt-2 divide-y divide-surface2">
               {members.map((m) => (
                 <li key={m.user_id} className="flex items-center justify-between gap-3 py-2">

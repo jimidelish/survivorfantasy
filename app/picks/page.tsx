@@ -13,6 +13,8 @@ import {
 import { useGames } from "@/lib/useGames";
 import { useWatchProgress } from "@/lib/useWatchProgress";
 import SurvivorAvatar from "@/components/SurvivorAvatar";
+import { buildAutoPicks } from "@/lib/seasonRules";
+import { confirmLeave, useUnsavedChanges } from "@/lib/unsavedChanges";
 import WatchLink from "@/components/WatchLink";
 import UserPicksList, { UserPicksGroup } from "@/components/UserPicksList";
 
@@ -176,6 +178,8 @@ export default function PicksPage() {
     if (!game || !episodeId) return;
     let stale = false;
     setLateMode(false);
+    setMessage(null);
+    setError(null);
     fetch(`/api/picks?episode_id=${episodeId}`)
       .then((r) => r.json())
       .then((data: { survivor_id: string; multiplier: number; is_auto: boolean }[]) => {
@@ -312,11 +316,48 @@ export default function PicksPage() {
     return keys.some((id) => picks[id] !== savedPicks[id]);
   }, [picks, savedPicks]);
 
+  // Only counts what can still be saved.
+  const winnerPickDirty =
+    !winnerPickLocked && !!winnerPickDraft && winnerPickDraft !== (winnerPickSurvivorId ?? "");
+  useUnsavedChanges((isDirty && !picksLocked) || winnerPickDirty);
+
+  const previousEpisode = [...episodes]
+    .reverse()
+    .find((e) => currentEpisode && e.number < currentEpisode.number);
+
+  // Leaves out anyone the player knows is gone, and trims to this week's
+  // budget if it shrank, the same way automatic picks do.
+  async function copyLastWeek() {
+    if (!previousEpisode || !budget) return;
+    setMessage(null);
+    setError(null);
+    const res = await fetch(`/api/picks?episode_id=${previousEpisode.id}`).catch(() => null);
+    if (!res?.ok) {
+      setError("Couldn't load last week's picks. Try again.");
+      return;
+    }
+    const last: { survivor_id: string; multiplier: number }[] = await res.json();
+    if (last.length === 0) {
+      setError(`You had no picks in Episode ${previousEpisode.number}.`);
+      return;
+    }
+    const isOut = (id: string) => !!survivorStats.get(id)?.eliminated;
+    const gone = last.filter((p) => isOut(p.survivor_id));
+    const canKeep = new Set(survivors.map((s) => s.id).filter((id) => !isOut(id)));
+    const kept = buildAutoPicks(last, canKeep, [], budget.budget);
+    setPicks(Object.fromEntries(kept.map((p) => [p.survivor_id, p.multiplier])));
+    const names = gone.map((p) => survivors.find((s) => s.id === p.survivor_id)?.name).join(", ");
+    setMessage(
+      `Copied from Episode ${previousEpisode.number}${names ? `, without ${names}` : ""}.`
+    );
+  }
+
   function adjust(survivorId: string, delta: number) {
     const current = picks[survivorId] || 0;
     const next = current + delta;
     if (next < 0 || next > MAX_MULTIPLIER_PER_SURVIVOR) return;
     if (delta > 0 && remaining <= 0) return;
+    setMessage(null);
     setPicks((prev) => {
       const copy = { ...prev };
       if (next === 0) delete copy[survivorId];
@@ -466,7 +507,7 @@ export default function PicksPage() {
       <div className="mt-6 flex flex-wrap items-center gap-4">
         <select
           value={episodeId}
-          onChange={(e) => setEpisodeId(e.target.value)}
+          onChange={(e) => confirmLeave() && setEpisodeId(e.target.value)}
           className="max-w-full rounded-md border border-surface2 bg-surface px-3 py-2 text-sm"
         >
           {episodes.map((ep) => (
@@ -484,18 +525,6 @@ export default function PicksPage() {
           </span>
         )}
 
-        <div className="ml-auto flex items-center gap-3">
-          <span className={`text-xs ${isDirty ? "text-gold" : "text-muted"}`}>
-            {saving ? "Saving…" : isDirty ? "Unsaved changes" : "Saved"}
-          </span>
-          <button
-            onClick={submit}
-            disabled={saving || !isDirty || !budget || totalUsed !== budget.budget || picksLocked}
-            className="rounded-md bg-ember px-4 py-2 text-sm font-medium text-jungle transition-opacity hover:opacity-90 disabled:opacity-40"
-          >
-            {saving ? "Saving…" : "Save picks"}
-          </button>
-        </div>
       </div>
 
       {autoPicked && (
@@ -552,30 +581,67 @@ export default function PicksPage() {
 
       {budget && (
         <div className="sticky top-2 z-20 mt-8 rounded-md border border-surface2 bg-surface px-5 py-4 shadow-lg shadow-black/40">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <span className="text-sm text-muted">
-              {Object.keys(picks).length} survivor(s) selected
+              {totalUsed}/{budget.budget} multiplier points used
             </span>
-            <div className="flex items-center gap-4">
-              <span className="text-sm text-muted">
-                {totalUsed}/{budget.budget} multiplier points used
-              </span>
-              {Object.keys(picks).length > 0 && !picksLocked && (
+            {!picksLocked && (
+              <div className="flex items-center gap-4">
+                {Object.keys(picks).length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPicks({});
+                      setMessage(null);
+                    }}
+                    className="text-xs text-rust hover:underline"
+                  >
+                    Clear all
+                  </button>
+                ) : (
+                  previousEpisode && (
+                    <button
+                      type="button"
+                      onClick={copyLastWeek}
+                      className="text-sm text-gold underline hover:text-parchment"
+                    >
+                      Start from last week&apos;s picks
+                    </button>
+                  )
+                )}
                 <button
                   type="button"
-                  onClick={() => setPicks({})}
-                  className="text-xs text-rust hover:underline"
+                  onClick={submit}
+                  disabled={saving || !isDirty || totalUsed !== budget.budget}
+                  className="rounded-md bg-ember px-4 py-2 text-sm font-medium text-jungle transition-opacity hover:opacity-90 disabled:opacity-40"
                 >
-                  Clear all
+                  {saving ? "Saving…" : "Save picks"}
                 </button>
-              )}
-            </div>
+              </div>
+            )}
           </div>
           <div className="mt-3 flex gap-1.5">
             {Array.from({ length: budget.budget }).map((_, i) => (
               <span key={i} className={`pip ${i < totalUsed ? "filled" : ""}`} />
             ))}
           </div>
+          {error && <p className="mt-3 text-sm text-rust">{error}</p>}
+          {(message || (!picksLocked && isDirty)) && (
+            <p className="mt-3 text-sm text-gold">
+              {message}
+              {!picksLocked && isDirty && (
+                <>
+                  {" "}
+                  Unsaved changes.
+                  {remaining > 0 && ` Assign ${remaining} more to save.`}
+                  {remaining < 0 && ` Take off ${-remaining} to save.`}
+                </>
+              )}
+            </p>
+          )}
+          {!picksLocked && !isDirty && !message && Object.keys(picks).length > 0 && (
+            <p className="mt-3 text-sm text-muted">These picks are saved.</p>
+          )}
           {budget.bonus > 0 && (
             <p className="mt-3 text-xs text-gold">
               +{budget.bonus} bonus multiplier{budget.bonus > 1 ? "s" : ""} for trailing the leader
@@ -585,7 +651,7 @@ export default function PicksPage() {
             </p>
           )}
           {Object.keys(picks).length > 0 && (
-            <div className="mt-4 flex flex-wrap gap-2">
+            <div className="mt-4 flex gap-2 overflow-x-auto sm:flex-wrap">
               {Object.entries(picks).map(([survivorId, multiplier]) => {
                 const survivor = survivors.find((s) => s.id === survivorId);
                 if (!survivor) return null;
@@ -594,7 +660,7 @@ export default function PicksPage() {
                 return (
                   <div
                     key={survivorId}
-                    className="flex items-center gap-2 rounded-full border border-gold/40 bg-surface2 px-3 py-1.5"
+                    className="flex shrink-0 items-center gap-2 rounded-full border border-gold/40 bg-surface2 px-3 py-1.5"
                   >
                     <span className="text-sm">{survivor.name}</span>
                     <button
@@ -644,7 +710,7 @@ export default function PicksPage() {
         </select>
       </div>
 
-      <div className="mt-3 grid gap-4 sm:grid-cols-2">
+      <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
         {sortedSurvivors.map((s) => {
           const multiplier = picks[s.id] || 0;
           const stats = survivorStats.get(s.id);
@@ -671,11 +737,15 @@ export default function PicksPage() {
                   : undefined
               }
             >
-              <div className="flex items-start gap-4">
-                <SurvivorAvatar name={s.name} photoUrl={s.photo_url} className="h-20 w-20 shrink-0" />
+              <div className="flex items-start gap-3 sm:gap-4">
+                <SurvivorAvatar
+                  name={s.name}
+                  photoUrl={s.photo_url}
+                  className="h-14 w-14 sm:h-20 sm:w-20"
+                />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-3">
-                    <div>
+                    <div className="min-w-0">
                       <p className="font-display text-lg">
                         {s.name}
                         {s.is_host && (
@@ -785,25 +855,6 @@ export default function PicksPage() {
         })}
       </div>
 
-      <div className="mt-8 flex items-center gap-4">
-        <button
-          onClick={submit}
-          disabled={saving || !isDirty || !budget || totalUsed !== budget.budget || picksLocked}
-          className="rounded-md bg-ember px-6 py-3 font-medium text-jungle transition-opacity hover:opacity-90 disabled:opacity-40"
-        >
-          {saving ? "Saving…" : "Save picks"}
-        </button>
-        {budget && remaining !== 0 && (
-          <span className="text-sm text-muted">
-            {remaining > 0
-              ? `${remaining} point(s) left to assign`
-              : `${-remaining} point(s) over budget`}
-          </span>
-        )}
-      </div>
-
-      {message && <p className="mt-4 text-sm text-gold">{message}</p>}
-      {error && <p className="mt-4 text-sm text-rust">{error}</p>}
     </div>
   );
 }

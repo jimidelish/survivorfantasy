@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AppUser, GameMembership } from "./types";
+import { confirmLeave } from "./unsavedChanges";
 
 export interface MyGames {
   games: GameMembership[];
@@ -31,6 +32,7 @@ export function useGames(user: AppUser | null): MyGames | null {
 
 // Reloads, so every page picks up the other game's data.
 export async function switchGame(gameId: string) {
+  if (!confirmLeave()) return;
   const res = await fetch("/api/games", {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },

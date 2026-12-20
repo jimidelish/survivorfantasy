@@ -153,7 +153,7 @@ deployed on Vercel's free tier, connected to a GitHub repo for auto-deploy on pu
   never unlock.
 - **Watch progress (spoiler protection)** — `watch_progress.watched_through`
   is the last episode a user is marked as having watched. Admins move it for a
-  whole game at once (Admin > Games, `app/admin/WatchedPanel.tsx`,
+  whole game at once (Admin > This week, `app/admin/WatchedPanel.tsx`,
   `/api/admin/games/[id]/watched`), so players don't have to press anything;
   it's still per person, so it applies in all their games. Players can move it
   themselves one episode at a time with a small link shown only where results
@@ -165,6 +165,8 @@ deployed on Vercel's free tier, connected to a GitHub repo for auto-deploy on pu
   once it has aired (`locked`, or has any event). While progress is loading,
   or fails to load, treat it as nothing watched. Hiding is client-side, like
   the rest of this app's gating, on four pages:
+  - **Stats** (`/api/stats`, `lib/gameStats.ts`) is the exception: the server
+    only counts watched episodes, since totals can't be trimmed in the browser.
   - **Home**: link and undo under the standings heading; standings use
     `GET /api/standings?max_episode_number=`.
   - **Scores**: unwatched episodes are dropped from `data.episodes` before
@@ -296,6 +298,10 @@ deployed on Vercel's free tier, connected to a GitHub repo for auto-deploy on pu
 
 ## Admin page (`/admin`, gated by `users.is_admin`)
 
+- **This week** (`app/admin/ThisWeekTab.tsx`, the default tab) is the weekly
+  routine for the current season: who hasn't picked + lock, events, who has
+  watched (`WatchedPanel`), start the next episode (create + set active +
+  finale). **Update Survivors** and **Assign Tribes** share the Survivors tab.
 - **Season Control** has a season picker (`GET /api/seasons`, every season
   newest-first — distinct from `GET /api/seasons/current`, which every
   other page uses and which is always the highest number). Episode
@@ -339,6 +345,14 @@ deployed on Vercel's free tier, connected to a GitHub repo for auto-deploy on pu
   concept in the data model.
 - A template for the survivors CSV (the only remaining admin CSV upload) is
   in `/templates`.
+
+## My Picks
+
+There's one Save button, in the sticky budget bar. Unsaved work is guarded by
+`useUnsavedChanges` / `confirmLeave` (`lib/unsavedChanges.ts`); call
+`confirmLeave()` before anything that reloads the page or swaps its data, as
+`switchGame` does. "Start from last week's picks" reuses `buildAutoPicks` with
+an empty random pool, and only drops people the viewer knows are out.
 
 ## Design system
 

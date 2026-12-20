@@ -76,10 +76,11 @@ export default function NavBar() {
         <Link href="/" className="font-display text-lg font-semibold text-parchment sm:text-xl">
           Survivor Fantasy Draft{season ? ` — Season ${season.number}` : ""}
         </Link>
-        <nav className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:gap-6">
+        <nav className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <NavLink href="/" label="Home" />
           <NavLink href="/picks" label="My Picks" />
           <NavLink href="/scores" label="Scores" />
+          {user && <NavLink href="/stats" label="Stats" />}
           <NavLink href="/scoring" label="Scoring Guide" />
           {user && <NavLink href="/events" label="Episode Events" />}
           {user && <NavLink href="/vote" label="Vote" />}

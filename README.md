@@ -56,7 +56,17 @@ the Supabase SQL Editor:
 update users set is_admin = true where name = 'Your Name';
 ```
 
-The Admin page has three tabs:
+The Admin page opens on **This week**, with four more tabs: **Season
+Control**, **Survivors** (Update Survivors and Assign Tribes), **Games** and
+**Players**.
+
+### This week — the weekly routine in order
+
+1. **Picks**: who hasn't picked yet in each game, and a button to lock.
+2. **Events**: how many are logged, and a link to record them.
+3. **Who has watched**: shows players their results.
+4. **Start the next episode**: creates it if needed and makes it active, once
+   this one is locked. Tick **It's the finale** here when it is.
 
 ### Season Control — a season picker, episodes, picks, and roster setup
 
@@ -85,7 +95,7 @@ regardless of what's selected here.
 - View every user's submitted picks for any episode and game (survivor +
   multiplier), read-only.
 
-At the bottom, **Season Setup** uploads a survivor roster CSV named
+At the bottom, **Start a new season, or replace a cast** uploads a survivor roster CSV named
 **`survivors_s{season}.csv`** (e.g. `survivors_s51.csv`) — independent of
 whichever season is selected in the picker above, since the season it
 targets comes from the filename, not the dropdown. Templates are in
@@ -216,7 +226,7 @@ The bonus is a separate layer: `user_episode_points` leaves it out, and
 Everyone picks before an episode airs, but not everyone watches it at the
 same time. So a signed-in user only sees results up to the last episode
 they're marked as having watched. An admin does that for a whole game in
-**Admin > Games**: press **Everyone watched Episode N**, untick anyone who
+**Admin > This week**: press **Everyone watched Episode N**, untick anyone who
 missed it, and save. **Change who's watched** corrects it later. Watching is
 per person, so it applies in all their games, and it ends their chance to use
 a late pass for that episode. Anyone who can't wait can use the small **Show
@@ -230,11 +240,10 @@ unlocks it. Signed-out visitors only see scores by survivor.
 
 ## 4. Pages
 
-- **Home (`/`)** — deliberately spoiler-free: a welcome message and only
-  your game's season-to-date standings and winner picks. No per-episode
-  breakdown.
-  If you're signed in, standings only count episodes you're marked as having
-  watched.
+- **Home (`/`)** — whether you need to do anything this week (picks open, no
+  winner pick yet), your own picks, then your game's standings with what
+  everyone gained and how they moved in the last episode you've watched, and
+  everyone's winner picks. Nothing here goes past what you've watched.
 - **My Picks (`/picks`)** — pick an episode, see your multiplier budget (with
   an explanation if you're getting a trailing-leader bonus), and assign
   multipliers to survivors. Each survivor card doubles as the "who's still
@@ -252,6 +261,10 @@ unlocks it. Signed-out visitors only see scores by survivor.
   A **Winner pick** card sits above the episode selector, for this week's
   guess at who wins the season. It doesn't use any of your budget. If you
   missed the deadline, a note says so and offers a late pass.
+
+  **Start from last week's picks** copies them, minus anyone you know is out,
+  for you to adjust and save. Leaving with unsaved picks asks first (except
+  the browser's Back button, which the app can't catch).
 - **Scores (`/scores`)** — one page, toggle between a stacked bar chart of
   points **by player** or **by survivor**, each bar segmented by episode, plus
   a sorted totals list below. If you're signed in, any
@@ -259,6 +272,9 @@ unlocks it. Signed-out visitors only see scores by survivor.
   reveal, including an elimination that happened there — is left out of
   the chart, the per-episode filter, and the totals, with a note showing
   which episode you're currently caught up through.
+- **Stats (`/stats`)** — your game's season so far, through the last episode
+  you've watched: records, a table of players, which survivors were picked
+  most and earned most, and which events scored most.
 - **Episode Events (`/events`)** — open to every signed-in user, but
   logging is admin-only. Non-admins pick an episode and see a read-only
   "Events this episode" list — unless they haven't marked that episode as
@@ -380,12 +396,13 @@ unlocks it. Signed-out visitors only see scores by survivor.
 
 ```
 app/
-  page.tsx                Home (spoiler-free standings)
+  page.tsx                Home (this week, standings, winner picks)
   picks/page.tsx           My Picks (draft + survivor reference)
   scores/page.tsx           Scores (stacked bar charts, by player/survivor)
+  stats/page.tsx              Stats (lib/gameStats.ts does the sums)
   events/page.tsx            Episode Events (readable by all, logging admin-only)
   scoring/page.tsx             Scoring Guide (public; per-category inline edit + Add/remove advantage for admins)
-  admin/page.tsx              Admin: Season Control (+ Season Setup) / Update Survivors / Assign Tribes
+  admin/page.tsx              Admin: This week / Season Control / Survivors / Games / Players
   login/page.tsx                Google sign-in, or by name until connected
   join/[code]/page.tsx           Game join link
   connect/page.tsx               Personal link landing page

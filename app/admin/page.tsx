@@ -13,15 +13,23 @@ import {
 } from "@/lib/types";
 import GamesTab from "./GamesTab";
 import PlayersTab from "./PlayersTab";
+import ThisWeekTab from "./ThisWeekTab";
 import CsvUpload from "@/components/CsvUpload";
 import UserPicksList, { UserPicksGroup } from "@/components/UserPicksList";
 
-type Tab = "control" | "updateSurvivors" | "assignTribes" | "games" | "players";
+const TABS = [
+  { id: "week", label: "This week" },
+  { id: "control", label: "Season Control" },
+  { id: "survivors", label: "Survivors" },
+  { id: "games", label: "Games" },
+  { id: "players", label: "Players" },
+] as const;
+type Tab = (typeof TABS)[number]["id"];
 
 export default function AdminPage() {
   const [user, setUser] = useState<AppUser | null>(null);
   const [checked, setChecked] = useState(false);
-  const [tab, setTab] = useState<Tab>("control");
+  const [tab, setTab] = useState<Tab>("week");
 
   useEffect(() => {
     const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
@@ -50,16 +58,12 @@ export default function AdminPage() {
       <h1 className="font-display text-3xl font-semibold">Admin</h1>
 
       <div className="mt-6 flex flex-wrap gap-2">
-        {[
-          { id: "control", label: "Season Control" },
-          { id: "updateSurvivors", label: "Update Survivors" },
-          { id: "assignTribes", label: "Assign Tribes" },
-          { id: "games", label: "Games" },
-          { id: "players", label: "Players" },
-        ].map((t) => (
+        {TABS.map((t) => (
           <button
             key={t.id}
-            onClick={() => setTab(t.id as Tab)}
+            type="button"
+            aria-pressed={tab === t.id}
+            onClick={() => setTab(t.id)}
             className={`rounded-full px-4 py-1.5 text-sm ${
               tab === t.id
                 ? "bg-ember text-jungle"
@@ -72,12 +76,37 @@ export default function AdminPage() {
       </div>
 
       <div className="mt-8">
+        {tab === "week" && <ThisWeekTab />}
         {tab === "control" && <SeasonControlTab />}
-        {tab === "updateSurvivors" && <UpdateSurvivorsTab />}
-        {tab === "assignTribes" && <AssignTribesTab />}
+        {tab === "survivors" && <SurvivorsTab />}
         {tab === "games" && <GamesTab />}
         {tab === "players" && <PlayersTab />}
       </div>
+    </div>
+  );
+}
+
+// Status and advantages, or tribes: two views of the same cast.
+function SurvivorsTab() {
+  const [view, setView] = useState<"status" | "tribes">("status");
+  return (
+    <div>
+      <div className="mb-6 inline-flex rounded-md border border-surface2 p-1 text-sm">
+        {(["status", "tribes"] as const).map((v) => (
+          <button
+            key={v}
+            type="button"
+            aria-pressed={v === view}
+            onClick={() => setView(v)}
+            className={`rounded px-4 py-1.5 ${
+              v === view ? "bg-surface2 text-parchment" : "text-muted hover:text-parchment"
+            }`}
+          >
+            {v === "status" ? "Update Survivors" : "Assign Tribes"}
+          </button>
+        ))}
+      </div>
+      {view === "status" ? <UpdateSurvivorsTab /> : <AssignTribesTab />}
     </div>
   );
 }
@@ -259,7 +288,7 @@ function SeasonControlTab() {
       <select
         value={selectedSeasonId}
         onChange={(e) => setSelectedSeasonId(e.target.value)}
-        className="rounded-md border border-surface2 bg-surface px-3 py-2 text-sm"
+        className="max-w-full rounded-md border border-surface2 bg-surface px-3 py-2 text-sm"
       >
         {seasons.map((s) => (
           <option key={s.id} value={s.id}>
@@ -287,7 +316,7 @@ function SeasonControlTab() {
           value={newTitle}
           onChange={(e) => setNewTitle(e.target.value)}
           placeholder="Title (optional)"
-          className="flex-1 rounded-md border border-surface2 bg-surface px-3 py-2 text-sm"
+          className="min-w-0 flex-1 rounded-md border border-surface2 bg-surface px-3 py-2 text-sm"
         />
         <button
           type="submit"
@@ -361,7 +390,7 @@ function SeasonControlTab() {
       <select
         value={picksEpisodeId}
         onChange={(e) => setPicksEpisodeId(e.target.value)}
-        className="mt-3 rounded-md border border-surface2 bg-surface px-3 py-2 text-sm"
+        className="max-w-full mt-3 rounded-md border border-surface2 bg-surface px-3 py-2 text-sm"
       >
         {episodes.map((ep) => (
           <option key={ep.id} value={ep.id}>
@@ -380,12 +409,18 @@ function SeasonControlTab() {
 
       <div className="mt-10 rope-divider" />
 
-      <h2 className="mt-8 font-display text-xl font-semibold">Season Setup</h2>
-      <p className="mt-2 text-xs text-muted">
-        Uploads to whichever season number is in the file name — not necessarily the one selected
-        above. After starting a new season, create a game for each group in the Games tab.
-      </p>
-      <SeasonSetupTab />
+      <details className="mt-8">
+        <summary className="cursor-pointer font-display text-xl font-semibold">
+          Start a new season, or replace a cast
+        </summary>
+        <p className="mt-2 text-xs text-muted">
+          Uploads to whichever season number is in the file name, not necessarily the one selected
+          above. After starting a new season, create a game for each group in the Games tab.
+        </p>
+        <div className="mt-3">
+          <SeasonSetupTab />
+        </div>
+      </details>
     </div>
   );
 }
@@ -464,6 +499,21 @@ function UpdateSurvivorsTab() {
 
   if (loading) return <p className="text-sm text-muted">Loading survivors…</p>;
 
+  const out = survivors.filter((s) => s.eliminated);
+  const row = (s: Survivor) => (
+    <SurvivorRow
+      key={s.id}
+      survivor={s}
+      tribes={tribes}
+      advantageTypeOptions={advantageTypeOptions}
+      onUpdate={(update) => updateSurvivor(s.id, update)}
+      onAddAdvantage={(type) => addAdvantage(s.id, type)}
+      onSetAdvantageStatus={setAdvantageStatus}
+      onRemoveAdvantage={removeAdvantage}
+      onRemoveTribeHistoryEntry={removeTribeHistoryEntry}
+    />
+  );
+
   return (
     <div>
       <p className="text-sm text-muted">
@@ -471,21 +521,15 @@ function UpdateSurvivorsTab() {
         now granted/used like any other advantage) for this season&apos;s survivors. Changes
         apply immediately — no separate save step.
       </p>
-      <div className="mt-6 space-y-3">
-        {survivors.map((s) => (
-          <SurvivorRow
-            key={s.id}
-            survivor={s}
-            tribes={tribes}
-            advantageTypeOptions={advantageTypeOptions}
-            onUpdate={(update) => updateSurvivor(s.id, update)}
-            onAddAdvantage={(type) => addAdvantage(s.id, type)}
-            onSetAdvantageStatus={setAdvantageStatus}
-            onRemoveAdvantage={removeAdvantage}
-            onRemoveTribeHistoryEntry={removeTribeHistoryEntry}
-          />
-        ))}
-      </div>
+      <div className="mt-6 space-y-3">{survivors.filter((s) => !s.eliminated).map(row)}</div>
+      {out.length > 0 && (
+        <details className="mt-6">
+          <summary className="cursor-pointer text-sm text-muted hover:text-parchment">
+            Out of the game ({out.length})
+          </summary>
+          <div className="mt-3 space-y-3">{out.map(row)}</div>
+        </details>
+      )}
     </div>
   );
 }

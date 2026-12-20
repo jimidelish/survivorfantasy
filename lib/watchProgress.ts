@@ -18,7 +18,7 @@ export async function loadEpisodes(seasonId: string): Promise<{ number: number; 
 }
 
 // How far a user has watched this season — the spoiler line for the whole
-// app. An admin moves it for a whole game at once (Admin > Games), or the
+// app. An admin moves it for a whole game at once (Admin > This week), or the
 // user does with the "Show results" link, one episode at a time. Having made
 // picks doesn't count: everyone picks before an episode airs, but not
 // everyone watches it at the same time.

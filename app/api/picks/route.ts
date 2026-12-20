@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
 
   const { data, error } = await supabaseAdmin
     .from("picks")
-    .select("id, user_id, episode_id, survivor_id, multiplier, is_auto")
+    .select("id, user_id, episode_id, survivor_id, multiplier, is_auto, survivors(name, photo_url)")
     .eq("game_id", game.id)
     .eq("user_id", user.id)
     .eq("episode_id", episodeId);
