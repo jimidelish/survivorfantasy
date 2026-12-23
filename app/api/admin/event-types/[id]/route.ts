@@ -8,9 +8,10 @@ import { isProtectedEvent } from "@/lib/eventTriggers";
 // for adding a new event type, and DELETE below for retiring one.
 export const dynamic = "force-dynamic";
 
-export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
+export async function PATCH(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const denied = await requireAdmin(req);
   if (denied) return denied;
+  const params = await props.params;
 
   const body = await req.json();
   const updates: { point_value?: number; name?: string } = {};
@@ -70,9 +71,10 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 // looks those up by exact name — removing one would silently
 // break elimination/advantage logging for anyone who later picks that name
 // again expecting normal scoring only.
-export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const denied = await requireAdmin(req);
   if (denied) return denied;
+  const params = await props.params;
 
   const { data: existing, error: fetchError } = await supabaseAdmin
     .from("event_types")

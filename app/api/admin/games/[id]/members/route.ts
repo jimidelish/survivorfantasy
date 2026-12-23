@@ -6,9 +6,10 @@ export const dynamic = "force-dynamic";
 
 // Adds, changes or removes one member of a game. Removing keeps their scores.
 // Body: { user_id, left?, is_handicap? }
-export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const denied = await requireAdmin(req);
   if (denied) return denied;
+  const params = await props.params;
 
   const { user_id, left, is_handicap } = await req.json();
   if (!user_id) return NextResponse.json({ error: "user_id is required." }, { status: 400 });

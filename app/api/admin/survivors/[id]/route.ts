@@ -12,9 +12,10 @@ import { requireAdmin } from "@/lib/session";
 // directly (e.g. a twist with no matching "regain vote" trigger).
 export const dynamic = "force-dynamic";
 
-export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
+export async function PATCH(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const denied = await requireAdmin(req);
   if (denied) return denied;
+  const params = await props.params;
 
   const body = await req.json();
 

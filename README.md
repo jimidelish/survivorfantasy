@@ -390,7 +390,7 @@ unlocks it. Signed-out visitors only see scores by survivor.
   `<site>/api/auth/callback` to the Google client's authorized redirect URIs
   *before* that, or sign-in breaks. Remove the two settings and redeploy to go
   back. Without them, Supabase's URL settings must allow that address.
-  `middleware.ts` sends Vercel's other addresses for the live app to the main
+  `proxy.ts` sends Vercel's other addresses for the live app to the main
   one, since Google only accepts that. Update it there if the address changes.
 - **Advantages** are modeled as their own table
   (`survivor_advantages`) rather than a single field on `survivors`,

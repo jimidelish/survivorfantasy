@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { use, useEffect, useState } from "react";
 import GoogleButton from "@/components/GoogleButton";
 import { AppUser } from "@/lib/types";
 
@@ -12,7 +12,8 @@ interface JoinInfo {
 }
 
 // A game's join link.
-export default function JoinPage({ params }: { params: { code: string } }) {
+export default function JoinPage(props: { params: Promise<{ code: string }> }) {
+  const params = use(props.params);
   const [info, setInfo] = useState<JoinInfo | null>(null);
   const [user, setUser] = useState<AppUser | null>(null);
   const [loading, setLoading] = useState(true);

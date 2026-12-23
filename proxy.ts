@@ -7,7 +7,7 @@ import { NextRequest, NextResponse } from "next/server";
 // https://<new host>/api/auth/callback to the Google client.
 const MAIN_HOST = "survivorfantasy-pi.vercel.app";
 
-export function middleware(req: NextRequest) {
+export function proxy(req: NextRequest) {
   if (process.env.VERCEL_ENV !== "production" || req.headers.get("host") === MAIN_HOST) {
     return NextResponse.next();
   }

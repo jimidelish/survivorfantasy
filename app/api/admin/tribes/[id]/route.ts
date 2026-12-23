@@ -5,9 +5,10 @@ import { requireAdmin } from "@/lib/session";
 export const dynamic = "force-dynamic";
 
 // Rename and/or recolor an existing tribe.
-export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
+export async function PATCH(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const denied = await requireAdmin(req);
   if (denied) return denied;
+  const params = await props.params;
 
   const body = await req.json();
 
@@ -33,9 +34,10 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 // Deletes a tribe. Any survivor currently on it falls back to "no tribe"
 // (current_tribe_id -> null) via the FK's ON DELETE SET NULL — no manual
 // unassignment needed here.
-export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const denied = await requireAdmin(req);
   if (denied) return denied;
+  const params = await props.params;
 
   const { error } = await supabaseAdmin.from("tribes").delete().eq("id", params.id);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });

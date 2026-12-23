@@ -10,9 +10,10 @@ import { requireAdmin } from "@/lib/session";
 // survivor to a different tribe instead, which appends a new entry.
 export const dynamic = "force-dynamic";
 
-export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const denied = await requireAdmin(req);
   if (denied) return denied;
+  const params = await props.params;
 
   const { data: entry } = await supabaseAdmin
     .from("survivor_tribe_history")

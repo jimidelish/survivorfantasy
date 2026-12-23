@@ -8,10 +8,11 @@ export const dynamic = "force-dynamic";
 
 export async function PATCH(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  props: { params: Promise<{ id: string }> }
 ) {
   const denied = await requireAdmin(req);
   if (denied) return denied;
+  const params = await props.params;
 
   const body = await req.json();
 
@@ -64,9 +65,10 @@ export async function PATCH(
 // any trigger_effect on those events is reversed first, same as "Clear all
 // events," so deleting an episode can't silently leave a survivor
 // eliminated/advantaged/vote-locked with no event left to explain why.
-export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const denied = await requireAdmin(req);
   if (denied) return denied;
+  const params = await props.params;
 
   const { data: events } = await supabaseAdmin
     .from("events")

@@ -13,9 +13,10 @@ import { ADVANTAGES_CATEGORY, OBTAINS, USES } from "@/lib/eventCategories";
 // built-in ones can't be removed.
 export const dynamic = "force-dynamic";
 
-export async function DELETE(req: NextRequest, { params }: { params: { name: string } }) {
+export async function DELETE(req: NextRequest, props: { params: Promise<{ name: string }> }) {
   const denied = await requireAdmin(req);
   if (denied) return denied;
+  const params = await props.params;
 
   const name = decodeURIComponent(params.name);
   const { data: custom, error: customError } = await supabaseAdmin

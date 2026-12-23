@@ -11,6 +11,11 @@ conventions so work can continue smoothly in Claude Code.
 Next.js (App Router, TypeScript) + Supabase (Postgres) + Tailwind + Recharts,
 deployed on Vercel's free tier, connected to a GitHub repo for auto-deploy on push.
 
+Next.js 16 and React 19: `params` is a Promise in routes and pages (`await` it,
+or `use()` it in client components), and what used to be `middleware.ts` is
+`proxy.ts`. Recharts 2 needs the `react-is` override in `package.json` to match
+React's version; drop it if Recharts moves to 3.
+
 ## Read these first
 
 - `README.md` — full setup instructions, admin page docs, game rules, project structure

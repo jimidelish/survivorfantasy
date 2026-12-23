@@ -11,9 +11,10 @@ import { TriggerEffect, getObtainEventFor } from "@/lib/eventTriggers";
 // Body: { advantage_id: string, disposition: "given" | "used", recipient_survivor_id?: string }
 export const dynamic = "force-dynamic";
 
-export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const denied = await requireAdmin(req);
   if (denied) return denied;
+  const params = await props.params;
 
   const body = await req.json();
   const advantageId = body.advantage_id as string;

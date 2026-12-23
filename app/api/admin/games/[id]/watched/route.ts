@@ -96,9 +96,10 @@ async function status(gameId: string) {
   return NextResponse.json(body);
 }
 
-export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const denied = await requireAdmin(req);
   if (denied) return denied;
+  const params = await props.params;
   try {
     return await status(params.id);
   } catch (e) {
@@ -109,9 +110,10 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
 // Body: { episode_number, mark: [user_id], unmark: [user_id] }. Marking shows
 // everything through that episode; unmarking hides it and anything later.
 // People already where the admin wants them are left alone.
-export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const denied = await requireAdmin(req);
   if (denied) return denied;
+  const params = await props.params;
 
   const { episode_number, mark, unmark } = await req.json();
   if (!Number.isInteger(episode_number) || !Array.isArray(mark) || !Array.isArray(unmark)) {

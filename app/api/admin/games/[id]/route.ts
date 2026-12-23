@@ -5,9 +5,10 @@ import { requireAdmin } from "@/lib/session";
 export const dynamic = "force-dynamic";
 
 // Renames a game. Body: { name }
-export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
+export async function PATCH(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const denied = await requireAdmin(req);
   if (denied) return denied;
+  const params = await props.params;
 
   const name = String((await req.json()).name ?? "").trim();
   if (!name || name.length > 40) {
